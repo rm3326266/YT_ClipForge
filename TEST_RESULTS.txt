@@ -1,0 +1,70 @@
+ClipForge 3.4.1 verification
+===========================
+Original 36-test suite rerun on 3.4.1: PASS (28.274 seconds).
+Five new GPU-manager tests: PASS (0.014 seconds).
+Updated Chromium Developer UI test, including repair and CUDA-only test buttons: PASS (3.834 seconds).
+Python compile and JavaScript syntax checks: PASS.
+
+GPU package inventory, repair subprocesses and inference outcomes are mocked in the new tests. No actual Windows CUDA installation, NVIDIA GPU inference, or Windows PyWebView behavior was tested here. Actual FFmpeg exports are covered by the original suite. NVENC driver repair and YouTube throughput remain outside this release.
+
+Historical 3.4 verification follows:
+
+YT ClipForge 3.4.0 — Verification
+
+36 tests passed (0 failures) in 25.393 seconds in the build environment.
+Command: python -m unittest discover -s tests -v
+
+Tests cover original rendering/analysis/API regressions, actual synthetic FFmpeg
+exports and Chromium lifecycle tests, plus saved preferences, RAM/VRAM admission,
+local-only model loading, model switching/unloading (mocked native model), missing
+model preflight, maintenance/job exclusion, incremental log redaction, simulated
+model warm-up and Developer UI/log drawer lifecycle.
+
+Limitations: real CUDA inference, real model downloads, Windows PyWebView and
+NVENC were not tested here. RAM is an advisory budget, not a hard limit. Native
+loading/warm-up cannot be interrupted within a blocking native call; progress is
+indeterminate when the library does not report a measurable percentage. CUDA
+contexts and runtime allocations may persist even after model weights unload.
+
+Test output:
+test_audio_stream_real_and_cancel (test_analysis_speed.AnalysisSpeedTests.test_audio_stream_real_and_cancel) ... ok
+test_cuda_inference_failure_cpu_retry_fast_beam (test_analysis_speed.AnalysisSpeedTests.test_cuda_inference_failure_cpu_retry_fast_beam) ... ok
+test_cuda_runtime_probe (test_analysis_speed.AnalysisSpeedTests.test_cuda_runtime_probe) ... ok
+test_fast_shortlist_vs_full (test_analysis_speed.AnalysisSpeedTests.test_fast_shortlist_vs_full) ... ok
+test_range_merge_and_progress (test_analysis_speed.AnalysisSpeedTests.test_range_merge_and_progress) ... ok
+test_job_lifecycle (test_dashboard.DashboardTest.test_job_lifecycle) ... ok
+test_busy_maintenance_blocks_settings (test_developer.DeveloperTests.test_busy_maintenance_blocks_settings) ... ok
+test_load_offline_switch_and_release (test_developer.DeveloperTests.test_load_offline_switch_and_release) ... ok
+test_logs_redacted_and_incremental (test_developer.DeveloperTests.test_logs_redacted_and_incremental) ... ok
+test_missing_model_does_not_implicitly_download (test_developer.DeveloperTests.test_missing_model_does_not_implicitly_download) ... ok
+test_preload_warmup (test_developer.DeveloperTests.test_preload_warmup) ... ok
+test_ram_budget (test_developer.DeveloperTests.test_ram_budget) ... ok
+test_settings_persist_and_validate (test_developer.DeveloperTests.test_settings_persist_and_validate) ... ok
+test_vram_admission (test_developer.DeveloperTests.test_vram_admission) ... ok
+test_tabs_logs_and_model_task (test_developer_ui.DeveloperUITest.test_tabs_logs_and_model_task) ... ok
+test_actual_probe_rejects_advertised_but_broken_gpu (test_performance.PerformanceTests.test_actual_probe_rejects_advertised_but_broken_gpu) ... ok
+test_failed_encoder_is_not_retried (test_performance.PerformanceTests.test_failed_encoder_is_not_retried) ... ok
+test_fast_720p_all_layouts_and_stage_reporting (test_performance.PerformanceTests.test_fast_720p_all_layouts_and_stage_reporting) ... ok
+test_persistent_transcript_cache (test_performance.PerformanceTests.test_persistent_transcript_cache) ... ok
+test_sample_face_cache (test_performance.PerformanceTests.test_sample_face_cache) ... ok
+test_api_system_and_jobs (test_pipeline.PipelineTests.test_api_system_and_jobs) ... ok
+test_ass_subtitle_generation (test_pipeline.PipelineTests.test_ass_subtitle_generation) ... ok
+test_render_short_clip_synthetic (test_pipeline.PipelineTests.test_render_short_clip_synthetic) ... ok
+test_scorer_with_heatmap_and_energy (test_pipeline.PipelineTests.test_scorer_with_heatmap_and_energy) ... ok
+test_scorer_without_heatmap (test_pipeline.PipelineTests.test_scorer_without_heatmap) ... ok
+test_four_clip_real_batch (test_reliability.ReliabilityTests.test_four_clip_real_batch) ... ok
+test_interrupted_recovery (test_reliability.ReliabilityTests.test_interrupted_recovery) ... ok
+test_invalid_requests (test_reliability.ReliabilityTests.test_invalid_requests) ... ok
+test_local_import (test_reliability.ReliabilityTests.test_local_import) ... ok
+test_no_forced_high_score_and_no_large_overlap (test_reliability.ReliabilityTests.test_no_forced_high_score_and_no_large_overlap) ... ok
+test_render_total_failure (test_reliability.ReliabilityTests.test_render_total_failure) ... ok
+test_download_hooks_end_to_end_simulated (test_transfer.TransferTests.test_download_hooks_end_to_end_simulated) ... ok
+test_exact_and_estimated_transfer (test_transfer.TransferTests.test_exact_and_estimated_transfer) ... ok
+test_missing_metadata_and_invalid_numbers (test_transfer.TransferTests.test_missing_metadata_and_invalid_numbers) ... ok
+test_old_job_schema (test_transfer.TransferTests.test_old_job_schema) ... ok
+test_resolution_cap (test_transfer.TransferTests.test_resolution_cap) ... ok
+
+----------------------------------------------------------------------
+Ran 36 tests in 25.393s
+
+OK

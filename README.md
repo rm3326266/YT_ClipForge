@@ -1,0 +1,123 @@
+# YT ClipForge
+
+**Local AI-assisted video clipping and automated Shorts editing studio.**
+
+ClipForge analyzes long-form videos, ranks promising moments, lets you approve clips in batches, and renders captioned vertical MP4s. Built with Python, FastAPI, vanilla JavaScript, Faster-Whisper, OpenCV and FFmpeg.
+
+**Version:** 3.4.1 · Windows-first · Local desktop application
+
+## Features
+
+- Local video import and authorized YouTube source retrieval, with live transfer statistics.
+- Fast shortlisted-window and Full transcription analysis modes; heuristic highlight ranking with optional local Ollama reranking.
+- Batch clip selection, previews, timestamp editing, titles and hook banners.
+- 9:16 smart crop, blurred background or split-screen layouts; word-level captions, color presets and audio normalization.
+- 720p/1080p exports, individual downloads and batch ZIP export.
+- CUDA Whisper inference where available; verified NVIDIA NVENC, Intel Quick Sync and CPU encoder selection with fallback.
+- Persistent bottom progress dock, stage-specific throughput and ETA where measurable, cancellation and automatic control locking. Video players are preserved across active render polls.
+
+## Quick start (Windows)
+
+Prerequisites: 64-bit Python 3.12 (recommended) or 3.13, FFmpeg and FFprobe on PATH, and internet access for installation and the first Whisper model download. Use a full FFmpeg build with libass and libx264. A Devanagari-capable font is recommended for Hindi captions.
+
+1. Clone or download this repository and open its folder.
+2. Install FFmpeg from a trusted provider if needed. For example, in CMD:
+   ```cmd
+   winget install --id Gyan.FFmpeg -e
+   ```
+3. Open a new CMD window and confirm `ffmpeg -version` and `ffprobe -version` work.
+4. Run `setup.bat`, then `launch.bat`. Use `launch.bat --web` for browser mode.
+
+For an existing installation, back up the project, close the app, and copy the updated source files over the original directory. Keep `.venv/`, `data/` and `exports/` in place; stored jobs contain absolute paths. Do not move the virtual environment. Run `launch.bat` again.
+
+## Workflow
+
+1. Confirm source rights and import a video or enter an authorized source URL.
+2. In Developer, install a Whisper model and save resource preferences. In Studio, choose analysis mode and requested clip count.
+3. Review and accept the suggested clips; adjust start/end times if needed.
+4. Select an editing preset, layout, captions and resolution. The encoder preference is in Developer.
+5. Render and export the approved Shorts. Monitor progress in the bottom dock.
+
+Fast mode saves work by transcribing only shortlisted windows, but may miss quiet or unsampled highlights. Scores are heuristic estimates, not probabilities of virality.
+
+## Developer control center (3.4)
+
+Open **Developer** to install Tiny, Base, Small or Medium explicitly, inspect the local cache, choose CPU worker threads, a RAM budget, the transcription device and video encoder preference, and save settings. The Studio header displays the saved configuration. The RAM budget is an advisory admission check and bounds audio chunk size, not a process-wide hard limit; FFmpeg and native libraries can use additional resources. Available RAM and NVIDIA VRAM are checked before loading new models; estimates are conservative, and if GPU telemetry is unavailable actual CUDA initialization is attempted. Auto can fall back to CPU; Require NVIDIA reports an error instead.
+
+Use **Preload / warm up** to load an installed model and execute a short synthetic inference before analyzing. Optionally enable startup preloading. Switching models releases the previous model; enabling release after jobs (default) frees resident model weights after each job. Disable that setting to keep a selected model hot across jobs. Native CUDA runtime/context allocations may persist until process exit. Model downloads are explicit child processes with cancellation and a one-hour limit; native model initialization cannot be interrupted mid-call. Model download totals may be unknown; the dock shows an indeterminate bar and Live logs show library-reported transfer output.
+
+Use **Live logs** on either tab to open or close a bounded read-only diagnostic drawer. It displays application stage messages, selected library output, warnings, model download output and encoder diagnostics, rather than an interactive shell or complete raw console. Copy or clear the view. Logs are session-local; review before sharing. The bottom dock distinguishes cache checks, CUDA checks, VRAM checks, model loading and measured audio transcription. Unknown percentages and ETAs are not fabricated. The previous progress/refresh fixes remain in place. YouTube video download behavior is unchanged.
+
+## GPU Dependency Manager (3.4.1)
+
+Open **Developer → NVIDIA GPU dependencies**. Package rows show the installed version and expected DLL files in the active Python environment. **Retest CUDA & encoders** reports each DLL load result and refreshes the runtime probe. Wheel files present does not mean inference works.
+
+**Install / repair missing GPU packages** is a user-triggered Windows-only operation. It installs the pinned missing packages and reinstalls incomplete wheels only, then runs `pip check` and rechecks CUDA. Existing complete wheels are not replaced. Live logs show pip output. Keep the app open during installation; it is not cancellable from the UI and each pip command has a 30-minute timeout. If loaded DLL files are locked, close the app and use `setup.bat --gpu` or install `requirements-gpu.txt` from CMD. Repair does not modify system drivers or NVENC. Existing venvs are reused by setup; `setup.bat --gpu` opts into GPU packages.
+
+**Test actual CUDA inference** runs the selected installed model in a fresh process, using a synthetic ten-second audio sample with no CPU fallback and a three-minute timeout. It releases the app's resident model first, checks free VRAM, loads offline and reports pass/fail in the Developer panel and Live logs. A successful test establishes functional CUDA inference, not real speech throughput. Preload again afterward if desired. If the runtime remains unavailable after repair, restart and retest; locked native libraries may require a restart. NVENC remains a separate driver issue.
+
+## Optional NVIDIA GPU transcription
+
+CUDA inference and NVENC video encoding are separate. A working NVIDIA driver does not guarantee that either is available. Compatible CUDA 12, cuBLAS 12 and cuDNN 9 libraries are required for the bundled Faster-Whisper configuration. On Windows, ClipForge registers DLL paths from installed NVIDIA wheels.
+
+For a supported NVIDIA setup, the optional runtime packages can be installed in the existing environment:
+
+```cmd
+.venv\Scripts\python.exe -m pip install -r requirements-gpu.txt
+.venv\Scripts\python.exe -c "from app.transcriber import cuda_status; print(cuda_status())"
+```
+
+Verify actual inference, not just library detection:
+
+```cmd
+.venv\Scripts\python.exe -c "from app.transcriber import _get_whisper_model; import numpy as np; m,d=_get_whisper_model('small'); print('Device:',d); s,i=m.transcribe(np.zeros(160000,dtype=np.float32),language='en',vad_filter=False,beam_size=1); list(s); print('Inference finished')"
+```
+
+`Device: cuda` plus successful inference confirms the synthetic test. Install Small in Developer before running this test. Analysis never intentionally downloads model weights. CPU fallback is available. NVENC requires a functioning driver-provided encoding library; installing Python CUDA packages does not repair a missing NVENC DLL. Intel QSV is an alternative when available. See [Faster-Whisper](https://github.com/SYSTRAN/faster-whisper) for runtime requirements.
+
+## Project structure
+
+```text
+app/                      FastAPI backend, analysis and editing modules
+  static/                 HTML, CSS and JavaScript dashboard
+tests/                    Pipeline, performance and UI regression tests
+docs/USER_GUIDE.md        Detailed configuration and previous release notes
+main.py                   Desktop/browser entry point
+setup.bat                 Windows dependency setup
+launch.bat                Windows launcher
+publish.py                Optional authorized YouTube publishing CLI
+requirements*.txt         Core and optional dependencies
+TEST_RESULTS.txt          Recorded verification from release 3.4.1
+CHANGELOG.md              Version history
+```
+
+Runtime data, exports, models and credentials are intentionally not included. The app creates its data and export directories as required.
+
+## Testing
+
+With FFmpeg and FFprobe installed:
+
+```cmd
+.venv\Scripts\python.exe -m pip install -r requirements-test.txt
+.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+Optional browser regression test:
+
+```cmd
+.venv\Scripts\python.exe -m pip install playwright
+.venv\Scripts\python.exe -m playwright install chromium
+.venv\Scripts\python.exe -m unittest discover -s tests -p test_dashboard.py -v
+```
+
+See [TEST_RESULTS.txt](TEST_RESULTS.txt) for this release’s actual verification and limitations. Real model download, physical CUDA/NVENC inference and Windows PyWebView require target-machine testing.
+
+## Usage and limitations
+
+Use only media you own or have permission to process, in accordance with platform terms. Editing and captioning third-party clips does not automatically establish copyright clearance or monetization eligibility. Review generated clips and metadata before publishing. No access-control bypass is implemented.
+
+Dynamic crop is sampled face tracking, not active-speaker diarization. Most video filters are CPU-based. Download throughput and AI performance vary by hardware, content and server conditions. The app is intended for local use, not public hosting. Optional Ollama and OAuth publishing setup are described in the [detailed user guide](docs/USER_GUIDE.md).
+
+## License
+
+No license has been selected for this source distribution. Repository ownership and licensing decisions are reserved for the project owner. Third-party dependencies remain subject to their own licenses.

@@ -1,0 +1,336 @@
+from __future__ import annotations
+import json, os, re, threading, uuid, zipfile, time
+from pathlib import Path
+from app.audio_energy import compute_audio_energy_curve
+from app.config import EXPORTS_DIR, JOBS_DIR
+from app.editor import render_short_clip, RenderCancelled
+from app.extractor import download_youtube_video, local_video_info
+from app.models import AnalyzeRequest, ClipStatus, ClipUpdateRequest, RenderRequest, RenderSettings, VideoJob
+from app.scorer import generate_candidate_clips, refine_clip_with_words
+from app.semantic import infer_profile, rerank
+from app.transcriber import is_whisper_available, transcribe_clip_range, transcribe_source, transcribe_ranges, release_models
+from app.dev_settings import settings as developer_settings, log
+from app import model_manager
+
+_JOBS_LOCK = threading.RLock()
+_JOBS: dict[str, VideoJob] = {}
+_CANCEL: dict[str, threading.Event] = {}
+_BUSY={'queued','downloading','analyzing','rendering','cancelling'}
+
+class JobConflict(ValueError): pass
+
+def ensure_idle():
+    if model_manager.busy() or any(j.status in _BUSY for j in _JOBS.values()): raise JobConflict("Another job or developer task is active.")
+
+def _job_file(job_id):
+    if not re.fullmatch(r'[a-f0-9]{8,32}',job_id): raise ValueError('Invalid job ID')
+    return JOBS_DIR / f'{job_id}.json'
+
+def atomic_write(path, text):
+    path.parent.mkdir(parents=True,exist_ok=True)
+    temp=path.with_name(path.name+'.'+uuid.uuid4().hex+'.tmp')
+    try:
+        temp.write_text(text,encoding='utf-8'); os.replace(temp,path)
+    finally: temp.unlink(missing_ok=True)
+
+def _save_job(job): atomic_write(_job_file(job.job_id),job.model_dump_json(indent=2))
+
+def _recover(path):
+    job=VideoJob.model_validate_json(path.read_text(encoding='utf-8'))
+    if job.status in _BUSY:
+        job.status='interrupted'; job.message='Interrupted by previous shutdown. Retry rendering or re-import.'
+        for c in job.clips:
+            if c.render_status in ('queued','rendering'): c.render_status='error'; c.render_error='Interrupted'
+        _save_job(job)
+    return job
+
+def get_job(job_id):
+    with _JOBS_LOCK:
+        path=_job_file(job_id)
+        if job_id not in _JOBS and path.exists(): _JOBS[job_id]=_recover(path)
+        return _JOBS.get(job_id)
+
+def load_all_jobs():
+    with _JOBS_LOCK:
+        for path in JOBS_DIR.glob('*.json'):
+            try: get_job(path.stem)
+            except (ValueError,OSError): continue
+        return sorted(_JOBS.values(),key=lambda j:_job_file(j.job_id).stat().st_mtime,reverse=True)
+
+def _update_job(job_id, **fields):
+    with _JOBS_LOCK:
+        job=_JOBS[job_id]
+        if fields.get("status") and fields["status"]!=job.status: log("Job",fields.get("message",fields["status"]))
+        for k,v in fields.items(): setattr(job,k,v)
+        _save_job(job)
+        return job
+
+def _check_cancel(job_id):
+    if _CANCEL[job_id].is_set(): raise RenderCancelled('Cancelled by user')
+
+def _warning(job_id,msg):
+    log("Job",msg,"WARNING")
+    with _JOBS_LOCK:
+        if str(msg)[:500] not in _JOBS[job_id].warnings: _JOBS[job_id].warnings.append(str(msg)[:500]); _save_job(_JOBS[job_id])
+
+def create_analysis_job(req: AnalyzeRequest, local_path=None, local_title=None):
+    if not req.authorized: raise ValueError('Confirm you own the video or have permission to edit it.')
+    jid=uuid.uuid4().hex[:12]
+    job=VideoJob(job_id=jid,url=req.url,video_id='',title=local_title or 'Fetching video...',content_type=req.content_type,status='analyzing' if local_path else 'downloading',progress=3,message='Preparing source...',use_whisper=req.use_whisper,whisper_model=req.whisper_model,authorized=req.authorized,analysis_mode=req.analysis_mode,source_resolution=None if local_path else req.source_resolution,transfer={"phase":"local" if local_path else "preparing"})
+    with _JOBS_LOCK:
+        ensure_idle(); _JOBS[jid]=job; _CANCEL[jid]=threading.Event(); _save_job(job)
+        log("Job",f"Started analysis {jid}")
+    threading.Thread(target=_run_analysis_worker,args=(jid,req,local_path,local_title),daemon=True).start()
+    return job
+
+def merge_ranges(ranges):
+    merged=[]
+    for a,b in sorted(ranges):
+        if b<=a: continue
+        if merged and a<=merged[-1][1]: merged[-1]=(merged[-1][0],max(b,merged[-1][1]))
+        else: merged.append((a,b))
+    return merged
+
+
+def _run_analysis_worker(jid,req,local_path=None,local_title=None):
+    try:
+        last_save=0.0
+        def dl(pct,msg):
+            _check_cancel(jid)
+            if msg!=_JOBS[jid].message: log("Transfer",msg)
+            with _JOBS_LOCK:
+                job=_JOBS[jid]; job.progress=max(job.progress,pct); job.message=msg
+        def transfer(metrics):
+            nonlocal last_save
+            _check_cancel(jid)
+            with _JOBS_LOCK:
+                job=_JOBS[jid]; job.transfer=metrics
+                now=time.monotonic()
+                if now-last_save>=0.8 or metrics.get('phase')!='downloading':
+                    _save_job(job); last_save=now
+        info=local_video_info(local_path,local_title or local_path.name) if local_path else download_youtube_video(req.url,jid,dl,req.source_resolution,transfer)
+        _check_cancel(jid)
+        path=Path(info['video_path']); duration=float(info['duration'])
+        if not 2<=duration<=14400: raise ValueError('Source must be between 2 seconds and 4 hours.')
+        _update_job(jid,video_id=info['video_id'],title=info['title'],channel=info['channel'],duration=duration,thumbnail=info['thumbnail'],video_path=str(path),video_stream_url=f'/api/jobs/{jid}/video',has_heatmap=bool(info['heatmap']),status='analyzing',progress=52,message='Scanning audio energy...')
+        stage_clock=time.monotonic(); started=time.time(); stage_name=''; last_report=0.; previous_device=''; rate_clock=stage_clock; rate_base=0.
+        def analysis(stage, done=0., total=None, device='', low=52, high=80):
+            nonlocal stage_clock,stage_name,last_report,previous_device,rate_clock,rate_base
+            _check_cancel(jid); now=time.monotonic(); changed=(stage!=stage_name or device!=previous_device)
+            if stage!=stage_name: stage_clock=now; stage_name=stage; log("Analysis",stage)
+            if changed or done<rate_base: rate_clock=now; rate_base=done; previous_device=device
+            elapsed=max(0.,now-stage_clock); ratio=min(1.,max(0.,done/total)) if total else None
+            speed=(done-rate_base)/max(.001,now-rate_clock) if now-rate_clock>=1 and done>rate_base else None
+            eta=(total-done)/speed if total and speed and done<total else None
+            metrics=dict(stage=stage,device=device,processed_seconds=round(done,2) if total else None,total_seconds=round(total,2) if total else None,percent=round(ratio*100,1) if ratio is not None else None,eta_seconds=round(eta,1) if eta is not None else None,speed=round(speed,2) if speed is not None else None,stage_elapsed=round(elapsed,1),started_at=started,updated_at=time.time())
+            with _JOBS_LOCK:
+                job=_JOBS[jid]; job.analysis=metrics; job.progress=max(job.progress,int(low+(high-low)*(ratio or 0))); job.message=stage
+                if device.startswith(('NVIDIA CUDA','CPU INT8')): job.asr_device=device
+                if changed or now-last_report>=1 or ratio==1:
+                    _save_job(job); last_report=now
+        analysis('Scanning audio energy',0,duration,'CPU · FFmpeg',52,56)
+        energy=compute_audio_energy_curve(path,duration,progress=lambda d,t:analysis('Scanning audio energy',d,t,'CPU · FFmpeg',52,56),check_cancel=lambda:_check_cancel(jid))
+        _check_cancel(jid); captions=info['captions']; profile=infer_profile(info['title'],captions) if req.content_type=='auto' else req.content_type
+        model=os.getenv('CLIPFORGE_OLLAMA_MODEL','').strip() if req.use_semantic else ''
+        shortlist=None; ranges=[]
+        if req.use_whisper:
+            if not is_whisper_available(): _warning(jid,'Whisper is not installed; using available source captions or energy only.')
+            else:
+                try:
+                    if req.analysis_mode=='fast':
+                        analysis('Selecting promising windows',device='CPU',low=56,high=57)
+                        shortlist=generate_candidate_clips(duration,info['title'],info['heatmap'],energy,captions,profile,min(25,req.max_clips+2),req.min_duration,req.max_duration)
+                        ranges=merge_ranges([(max(0,c.start-3),min(duration,c.end+3)) for c in shortlist])
+                    else: ranges=[(0.,duration)]
+                    total=sum(b-a for a,b in ranges)
+                    label='Transcribing shortlisted windows' if req.analysis_mode=='fast' else 'Transcribing full source'
+                    analysis(label,0,total,'Preparing Whisper',57,81)
+                    full=transcribe_ranges(path,ranges,req.whisper_model,fast=req.analysis_mode=='fast',check_cancel=lambda:_check_cancel(jid),progress=lambda d,t,dev:analysis(label,d,t,dev,57,81) if dev.startswith(('NVIDIA CUDA','CPU INT8','Cache')) else analysis(dev,device='Whisper setup',low=57,high=57))
+                    if full: captions=full
+                    _update_job(jid,full_transcript_ready=req.analysis_mode=='full',transcript_ranges=ranges)
+                except RenderCancelled: raise
+                except Exception as e:
+                    if developer_settings().device=='cuda': raise
+                    _warning(jid,'Whisper unavailable: '+str(e)); shortlist=None; ranges=[]
+        _check_cancel(jid)
+        profile=infer_profile(info['title'],captions) if req.content_type=='auto' else req.content_type
+        analysis('Ranking candidate clips',device='CPU',low=82,high=85)
+        _update_job(jid,content_type=profile)
+        atomic_write(_job_file(jid).with_suffix('.transcript'),json.dumps(captions,ensure_ascii=False))
+        if shortlist is not None:
+            from app.models import WordTiming
+            from app.scorer import HOOK_PATTERNS
+            for c in shortlist:
+                words=[WordTiming(**w) for seg in captions if seg['end']>c.start and seg['start']<c.end for w in seg.get('words',[]) if w['end']>c.start and w['start']<c.end]
+                text=' '.join(w.word for w in words) or ' '.join(seg['text'] for seg in captions if seg['end']>c.start and seg['start']<c.end)
+                refine_clip_with_words(c,text,words,info['title'])
+                if text:
+                    c.hook_score=min(1.,len(HOOK_PATTERNS.findall(text))*.13+(.15 if '?' in text else 0))
+                    c.score=round(.8*c.score+20*c.hook_score)
+            clips=sorted(shortlist,key=lambda c:c.score,reverse=True)
+        else:
+            clips=generate_candidate_clips(duration,info['title'],info['heatmap'],energy,captions,profile,min(25,req.max_clips*2) if model else req.max_clips,req.min_duration,req.max_duration)
+        if model:
+            try:
+                analysis('Local AI semantic review',device='Ollama (device managed by Ollama)',low=86,high=98)
+                clips=rerank(clips,captions,model,lambda:_check_cancel(jid),progress=lambda d,t:analysis('Local AI semantic review',d,t,'Ollama (device managed by Ollama)',86,98))
+            except RenderCancelled: raise
+            except Exception as e: _warning(jid,'Semantic AI unavailable; using heuristic ranking: '+str(e))
+        clips=clips[:req.max_clips]
+        for rank,c in enumerate(clips,1): c.index=rank; c.preview_url=f'/api/jobs/{jid}/video#t={c.start},{c.end}'
+        _check_cancel(jid)
+        if developer_settings().release_after_job: release_models()
+        _update_job(jid,clips=clips,status='ready',progress=100,analysis={**_JOBS[jid].analysis,'stage':'Analysis complete','device':_JOBS[jid].asr_device or 'CPU · scoring','eta_seconds':None,'percent':100,'finished_at':time.time()},message=f'Found {len(clips)} candidates. Review before rendering.')
+    except Exception as e:
+        cancelled=_CANCEL[jid].is_set() or isinstance(e,RenderCancelled)
+        metrics=dict(_JOBS[jid].transfer)
+        if metrics.get('phase') not in ('local','complete'):
+            metrics.update(phase='stopped',speed_bps=None,eta_seconds=None)
+        if developer_settings().release_after_job: release_models()
+        _update_job(jid,status='cancelled' if cancelled else 'error',message='Analysis cancelled' if cancelled else f'Analysis failed: {e}',error=None if cancelled else str(e),transfer=metrics)
+
+def _editable(job):
+    if job.status in _BUSY: raise JobConflict('Job is busy; wait or cancel before changing clips.')
+
+def update_clip(job_id,clip_id,patch: ClipUpdateRequest):
+    with _JOBS_LOCK:
+        job=get_job(job_id)
+        if not job: return None
+        _editable(job)
+        clip=next((c for c in job.clips if c.id==clip_id),None)
+        if not clip: return None
+        start=clip.start if patch.start is None else patch.start
+        end=clip.end if patch.end is None else patch.end
+        if not 0<=start<end<=job.duration or not 1<=end-start<=180: raise ValueError('Clip must be within source duration and 1–180 seconds long.')
+        changed=(start,end)!=(clip.start,clip.end)
+        if changed:
+            clip.start,clip.end,clip.duration=start,end,end-start
+            clip.preview_url=f'/api/jobs/{job_id}/video#t={start},{end}'
+            from app.models import WordTiming
+            path=_job_file(job_id).with_suffix('.transcript')
+            covered=job.full_transcript_ready or any(a<=start and end<=b for a,b in job.transcript_ranges)
+            if path.exists() and (covered or not job.use_whisper):
+                segs=[s for s in json.loads(path.read_text(encoding='utf-8')) if s['end']>start and s['start']<end]
+                clip.words=[WordTiming(**w) for s in segs for w in s.get('words',[]) if w['end']>start and w['start']<end]
+                clip.transcript_preview=' '.join(s['text'] for s in segs)[:420]
+            else: clip.words=[]; clip.transcript_preview=''
+        for k in ('status','title_idea','hook_text'):
+            v=getattr(patch,k)
+            if v is not None: setattr(clip,k,v)
+        if changed or patch.hook_text is not None or patch.title_idea is not None:
+            clip.render_status='idle'; clip.export_url=None; clip.export_path=None; clip.render_progress=0
+        _save_job(job); return clip
+
+def batch_update_status(job_id,clip_ids,status):
+    with _JOBS_LOCK:
+        job=get_job(job_id)
+        if not job:return None
+        _editable(job)
+        if not set(clip_ids)<= {c.id for c in job.clips}: raise ValueError('Unknown clip ID')
+        for c in job.clips:
+            if c.id in clip_ids: c.status=status
+        _save_job(job); return job
+
+def start_render_job(job_id,req: RenderRequest):
+    with _JOBS_LOCK:
+        job=get_job(job_id)
+        if not job or not job.video_path:return None
+        _editable(job); ensure_idle()
+        accepted={c.id for c in job.clips if c.status==ClipStatus.accepted}
+        targets=set(req.clip_ids) if req.clip_ids is not None else accepted
+        if not targets or not targets<=accepted: raise ValueError('Select valid accepted clips first.')
+        ids=[c.id for c in job.clips if c.id in targets]
+        for c in job.clips:
+            if c.id in targets:
+                if not 0<=c.start<c.end<=job.duration or not 1<=c.duration<=180: raise ValueError('Invalid clip timestamps')
+                c.render_status='queued'; c.render_error=None; c.render_progress=0; c.export_url=None; c.export_path=None; c.render_stage='Queued'; c.encoder_used=''; c.encode_speed=0; c.eta_seconds=None; c.stage_times={}
+        log("Render",f"Starting batch of {len(ids)} clips")
+        _CANCEL[job_id]=threading.Event()
+        job.status='rendering'; job.progress=0; job.error=None; job.message=f'Rendering {len(ids)} clips...'; _save_job(job)
+        threading.Thread(target=_run_render_worker,args=(job_id,ids,req.settings),daemon=True).start()
+        return job
+
+def _run_render_worker(jid,ids,settings:RenderSettings):
+    job=get_job(jid); total=len(ids); success=0; asr_failed=False
+    try:
+        for i,cid in enumerate(ids):
+            _check_cancel(jid)
+            with _JOBS_LOCK:
+                c=next(c for c in job.clips if c.id==cid); c.render_status='rendering'; job.message=f'Rendering {i+1}/{total}: {cid}'; _save_job(job)
+            current_stage=''; stage_start=time.monotonic(); last_saved=0.
+            def report(p):
+                nonlocal last_saved
+                with _JOBS_LOCK:
+                    c.render_progress=p; job.progress=int((i+p/100)/total*100)
+                    if time.monotonic()-last_saved>=2 or p==100:
+                        _save_job(job); last_saved=time.monotonic()
+            def stage(stage, **kw):
+                nonlocal current_stage,stage_start
+                with _JOBS_LOCK:
+                    now=time.monotonic()
+                    if stage!=current_stage:
+                        log("Render",f"Clip {i+1}/{total}: {stage} {kw.get('encoder','')}")
+                        if current_stage: c.stage_times[current_stage]=round(c.stage_times.get(current_stage,0)+now-stage_start,2)
+                        current_stage=stage;stage_start=now
+                    c.render_stage=stage
+                    if 'encoder' in kw: c.encoder_used=kw['encoder']
+                    if 'speed' in kw: c.encode_speed=kw['speed']
+                    if 'eta' in kw: c.eta_seconds=kw['eta']
+                    if stage!='Encoding': c.eta_seconds=None
+                    if 'warning' in kw and kw['warning'] not in job.warnings: job.warnings.append(kw['warning']); log('Render',kw['warning'],'WARNING')
+                    detail=f' · {c.encoder_used}' if stage=='Encoding' and c.encoder_used else ''
+                    if c.eta_seconds is not None: detail+=f' · {c.encode_speed:.2f}x · ETA {c.eta_seconds:.0f}s (encoding only)'
+                    job.message=f'Clip {i+1}/{total}: {stage}{detail}'
+                    _save_job(job)
+            try:
+                if settings.burn_captions and not c.words and job.use_whisper and is_whisper_available() and not asr_failed and not job.full_transcript_ready and not any(a<=c.start and c.end<=b for a,b in job.transcript_ranges):
+                    stage('Transcribing clip')
+                    try:
+                        transcript,words=transcribe_clip_range(Path(job.video_path),c.start,c.end,job.whisper_model,fast=job.analysis_mode=='fast',check_cancel=lambda:_check_cancel(jid))
+                        c.words=words; c.transcript_preview=transcript[:420]
+                    except RenderCancelled: raise
+                    except Exception as e:
+                        if developer_settings().device=='cuda': raise
+                        asr_failed=True; _warning(jid,'Caption generation failed; remaining per-clip retries skipped for this batch: '+str(e))
+                _check_cancel(jid)
+                out=render_short_clip(Path(job.video_path),jid,c,settings,progress_cb=report,cancel_event=_CANCEL[jid],stage_cb=stage)
+                stage('Finished')
+                with _JOBS_LOCK:
+                    c.render_status='done'; c.export_path=str(out); c.export_url=f'/api/jobs/{jid}/exports/{cid}'; c.render_progress=100; success+=1; _save_job(job)
+            except RenderCancelled: raise
+            except Exception as e:
+                log('Render',e,'ERROR')
+                with _JOBS_LOCK: c.render_status='error'; c.render_error=str(e); _save_job(job)
+        write_metadata(job)
+        if developer_settings().release_after_job: release_models()
+        _update_job(jid,status='done' if success==total else 'partial' if success else 'error',progress=100,message=f'Finished {success}/{total} Shorts.',error='All renders failed; see individual errors.' if not success else None)
+    except Exception as e:
+        cancelled=_CANCEL[jid].is_set() or isinstance(e,RenderCancelled)
+        with _JOBS_LOCK:
+            for c in job.clips:
+                if c.render_status in ('queued','rendering'): c.render_status='cancelled' if cancelled else 'error'; c.render_error=str(e)
+        if developer_settings().release_after_job: release_models()
+        _update_job(jid,status='cancelled' if cancelled else 'error',message=str(e),error=None if cancelled else str(e))
+
+def write_metadata(job):
+    meta=[dict(clip_id=c.id,file=Path(c.export_path).name,title=c.title_idea,description=c.transcript_preview+'\n\n#shorts',duration=c.duration,score=c.score,published_id=c.published_id,metrics=c.metrics) for c in job.clips if c.render_status=='done' and c.export_path]
+    atomic_write(EXPORTS_DIR/job.job_id/'shorts_metadata.json',json.dumps(meta,ensure_ascii=False,indent=2))
+
+def cancel_job(jid):
+    with _JOBS_LOCK:
+        job=get_job(jid)
+        if not job:return None
+        if jid not in _CANCEL or job.status not in _BUSY: raise JobConflict('No active job')
+        _CANCEL[jid].set(); job.status='cancelling'; job.message='Cancelling at next safe checkpoint...'; _save_job(job); return job
+
+def create_bundle(jid):
+    with _JOBS_LOCK:
+        job=get_job(jid)
+        if not job:return None
+        _editable(job); folder=EXPORTS_DIR/jid; files=[Path(c.export_path) for c in job.clips if c.render_status=='done' and c.export_path and Path(c.export_path).is_file()]
+        if not files: raise ValueError('No completed exports')
+        write_metadata(job); out=folder/'shorts.zip'
+        with zipfile.ZipFile(out,'w',compression=zipfile.ZIP_STORED) as z:
+            for f in files: z.write(f,f.name)
+            z.write(folder/'shorts_metadata.json','shorts_metadata.json')
+        return out

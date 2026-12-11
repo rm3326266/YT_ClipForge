@@ -1,0 +1,35 @@
+# Changelog
+
+## 3.4.1 — GPU dependency manager
+- Individual NVIDIA wheel and DLL inventory, explicit targeted repair, pip dependency checks and live installation logs.
+- Recursive NVIDIA DLL directory discovery and fresh diagnostics.
+- Isolated CUDA-only inference smoke test with timeout; no CPU fallback.
+- Reuse existing virtual environment in setup; optional `setup.bat --gpu`.
+- No driver or downloader changes.
+
+## 3.4.0 — Developer control center
+- Separate Developer tab with saved CPU thread count, advisory RAM budget, Whisper device and encoder preference.
+- Explicit model downloads and offline-only model cache validation before analysis.
+- Automatic RAM/VRAM admission checks, optional startup preloading, warm-up and native model unloading.
+- Separate cache/CUDA/VRAM/loading/transcription stages; collapsible read-only diagnostic logs.
+- Preserve bottom progress dock, control locks and existing Studio editing workflow.
+
+## 3.3.0 — Studio UI and stability
+- Persistent bottom progress dock for transfers, analysis and rendering.
+- Control locking and recovery during job lifecycle; non-overlapping polling and persistent video elements during rendering.
+- Integrated Windows CUDA DLL registration and background subprocess window suppression.
+- GitHub distribution: consolidated README, detailed historical user guide, expanded ignore rules and optional GPU dependency manifest. Application source is unchanged from the 3.3 release.
+
+## 3.2.0 — Offline analysis performance
+- Fast shortlist-only and Full transcription modes, streaming audio-energy scanning, stage progress and CUDA runtime checks.
+
+## 3.1.0 — Source transfer
+- Live transfer metrics, source resolution controls, drag-and-drop import and local upload progress.
+
+## 3.0.0 — Rendering performance
+- Working encoder probes, Intel QSV support, performance presets, 720p output and cached transcript/face processing.
+
+## 2.0.0 — Reliability and editing
+- Local media import, semantic reranking option, improved scoring, captions, sampled dynamic crop, cancellation and batch export.
+
+For detailed release behavior and limitations, see [docs/USER_GUIDE.md](docs/USER_GUIDE.md).

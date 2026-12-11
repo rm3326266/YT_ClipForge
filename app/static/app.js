@@ -1,0 +1,726 @@
+const state = {
+  currentJob: null,
+  filter: "all",
+  selectedIds: new Set(),
+  pollTimer: null,
+  viewExported: new Set(),
+  system: null,
+  upload: null,
+  starting: false,
+  gridKey: null,
+  cancelling: false,
+  loadingProject: false,
+  devBusy: false,
+};
+
+const els = {
+  urlInput: document.getElementById("urlInput"),
+  contentType: document.getElementById("contentType"),
+  maxClips: document.getElementById("maxClips"),
+  analyzeBtn: document.getElementById("analyzeBtn"),
+  recentJobs: document.getElementById("recentJobs"),
+  gpuBadge: document.getElementById("gpuBadge"),
+  statusBanner: document.getElementById("statusBanner"),
+  statusTitle: document.getElementById("statusTitle"),
+  statusMsg: document.getElementById("statusMsg"),
+  progressFill: document.getElementById("progressFill"),
+  emptyState: document.getElementById("emptyState"),
+  jobContent: document.getElementById("jobContent"),
+  videoThumb: document.getElementById("videoThumb"),
+  videoTitle: document.getElementById("videoTitle"),
+  videoChannel: document.getElementById("videoChannel"),
+  videoDuration: document.getElementById("videoDuration"),
+  heatmapTag: document.getElementById("heatmapTag"),
+  clipsGrid: document.getElementById("clipsGrid"),
+  filterTabs: document.getElementById("filterTabs"),
+  cntAll: document.getElementById("cntAll"),
+  cntPending: document.getElementById("cntPending"),
+  cntAccepted: document.getElementById("cntAccepted"),
+  cntIgnored: document.getElementById("cntIgnored"),
+  selectVisibleBtn: document.getElementById("selectVisibleBtn"),
+  acceptSelectedBtn: document.getElementById("acceptSelectedBtn"),
+  ignoreSelectedBtn: document.getElementById("ignoreSelectedBtn"),
+  acceptTopBtn: document.getElementById("acceptTopBtn"),
+  layoutMode: document.getElementById("layoutMode"),
+  filterPreset: document.getElementById("filterPreset"),
+  captionStyle: document.getElementById("captionStyle"),
+  burnCaptions: document.getElementById("burnCaptions"),
+  showHookBanner: document.getElementById("showHookBanner"),
+  normalizeAudio: document.getElementById("normalizeAudio"),
+  useNvenc: document.getElementById("useNvenc"),
+  renderBtn: document.getElementById("renderBtn"),
+  openExportsBtn: document.getElementById("openExportsBtn"),
+};
+
+function fmtTime(sec) {
+  const s = Math.max(0, Math.floor(sec));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const rem = s % 60;
+  if (h > 0) return `${h}:${String(m).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
+  return `${m}:${String(rem).padStart(2, "0")}`;
+}
+
+async function api(url, opts = {}) {
+  const res = await fetch(url, {
+    headers: opts.body instanceof FormData ? {} : { "Content-Type": "application/json" },
+    ...opts,
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }));
+    throw new Error(typeof err.detail === "string" ? err.detail : JSON.stringify(err.detail || "Request failed"));
+  }
+  return res.json();
+}
+
+async function initSystem() {
+  try {
+    const sys = await api("/api/system");
+    state.system = sys;
+    const encoders=sys.encoders || {};
+    const available=Object.entries(encoders).filter(([,v])=>v.ok).sort((a,b)=>b[1].speed-a[1].speed);
+    const names={libx264:"CPU",h264_qsv:"Intel QSV",h264_nvenc:"NVIDIA NVENC"};
+    els.gpuBadge.textContent=available.length?`${names[available[0][0]]} fastest (${available[0][1].speed}x test)`:"No working encoder detected";
+    els.gpuBadge.className="badge "+(available.length?"gpu":"muted");
+    els.gpuBadge.title=Object.entries(encoders).map(([k,v])=>`${k}: ${v.ok?v.speed+"x":v.error}`).join("\n");
+    els.useNvenc.checked=!!sys.has_nvenc;
+    for(const [value,key] of [["intel","h264_qsv"],["nvidia","h264_nvenc"]]) document.querySelector(`#encoder option[value="${value}"]`).disabled=!encoders[key]?.ok;
+
+    els.filterPreset.innerHTML = "";
+    for (const p of sys.presets) {
+      const opt = document.createElement("option");
+      opt.value = p.key;
+      opt.textContent = `${p.label}`;
+      opt.title = p.description;
+      els.filterPreset.appendChild(opt);
+    }
+    if(window.applyDeveloperPreferences)window.applyDeveloperPreferences();
+    applyPerformance();
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+async function loadRecentJobs() {
+  try {
+    const jobs = await api("/api/jobs");
+    const previous = state.currentJob?.job_id || els.recentJobs.value;
+    els.recentJobs.innerHTML = '<option value="">Recent Projects...</option>';
+    for (const j of jobs) {
+      const opt = document.createElement("option");
+      opt.value = j.job_id;
+      opt.textContent = `${j.title.slice(0, 42)} (${j.clips.length} clips)`;
+      els.recentJobs.appendChild(opt);
+    }
+    els.recentJobs.value = previous; 
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+function updateCounts(job) {
+  const clips = job?.clips || [];
+  const pending = clips.filter((c) => c.status === "pending").length;
+  const accepted = clips.filter((c) => c.status === "accepted").length;
+  const ignored = clips.filter((c) => c.status === "ignored").length;
+
+  els.cntAll.textContent = clips.length;
+  els.cntPending.textContent = pending;
+  els.cntAccepted.textContent = accepted;
+  els.cntIgnored.textContent = ignored;
+
+  sourceControls();
+  els.renderBtn.textContent = job?.status === "rendering" ? "Rendering Shorts…" : `Render Accepted Shorts (${accepted})`;
+
+}
+
+function humanBytes(value) {
+  if (value == null || !Number.isFinite(value)) return "—";
+  if (value < 1024) return `${Math.round(value)} B`;
+  if (value < 1024**2) return `${(value/1024).toFixed(1)} KiB`;
+  if (value < 1024**3) return `${(value/1024**2).toFixed(1)} MiB`;
+  return `${(value/1024**3).toFixed(2)} GiB`;
+}
+function transferPanel(t, upload=false) {
+  const panel=document.getElementById("transferPanel");
+  panel.classList.toggle("hidden", !t || t.phase === "local");
+  if(!t || t.phase === "local") return;
+  const set=(id,v)=>document.getElementById(id).textContent=v;
+  const done=t.phase === "complete", merging=t.phase === "merging", stopped=t.phase === "stopped";
+  set("transferTitle", upload?"Local file upload":stopped?"Source transfer stopped":done?"Source download complete":merging?"Merging downloaded media":t.phase === "preparing"?"Fetching source information":`${t.file_label || "Source"} transfer`);
+  set("transferPercent",done?"Complete":stopped?"Stopped":merging?"Merging…":t.percent==null?"—":`${t.percent.toFixed(1)}%`);
+  document.getElementById("transferFill").style.width=`${done||merging?100:t.percent??0}%`;
+  set("transferBytes",humanBytes(t.downloaded_bytes));
+  set("transferTotal",(t.estimated?"~ ":"")+humanBytes(t.total_bytes));
+  set("transferRemaining",t.total_bytes==null?"—":humanBytes(Math.max(0,t.total_bytes-(t.downloaded_bytes||0))));
+  set("transferSpeed",t.speed_bps==null?"—":humanBytes(t.speed_bps)+`/s${upload?"":` · ${(t.speed_bps*8/1e6).toFixed(2)} Mbps`}`);
+  set("transferEta",t.eta_seconds==null?"—":fmtTime(Math.ceil(t.eta_seconds)));
+  set("transferSession",humanBytes(t.session_bytes));
+  set("transferNote",upload?"Local browser-to-app transfer; not internet usage.":done?`Merged source size: ${humanBytes(t.output_bytes)}. Session bytes include separate video and audio.`:"File totals/ETA refer to the active stream; audio and video may download separately. Speed is transfer throughput, not your internet plan speed.");
+}
+function isBusy(){return ["queued","downloading","analyzing","rendering","cancelling"].includes(state.currentJob?.status);}
+function locked(){return state.devBusy || !!state.upload || state.starting || state.loadingProject || state.cancelling || isBusy();}
+function sourceControls(){
+  const busy=locked(), job=state.currentJob, clips=job?.clips||[], hasClips=clips.length>0;
+  document.body.classList.toggle("job-busy",busy);
+  document.querySelectorAll(".topbar input,.topbar select,.topbar button,.source-settings input,.source-settings select,.source-settings button").forEach(el=>el.disabled=busy);
+  els.analyzeBtn.disabled=busy||!els.urlInput.value.trim()||!document.getElementById("rights").checked;
+  document.getElementById("importBtn").disabled=busy||!document.getElementById("rights").checked;
+  document.getElementById("whisperModel").disabled=busy||!document.getElementById("whisper").checked;
+  const drop=document.getElementById("dropZone");
+  drop.setAttribute("aria-disabled",String(busy||!document.getElementById("rights").checked));
+  drop.tabIndex=busy?-1:0;
+  document.querySelectorAll(".editor-sidebar select,.editor-sidebar input,.editor-sidebar button").forEach(el=>el.disabled=busy||!hasClips);
+  els.useNvenc.disabled=busy||!hasClips||!state.system?.encoders?.h264_nvenc?.ok;
+  els.renderBtn.disabled=busy||!clips.some(c=>c.status==="accepted");
+  const exported=clips.some(c=>c.render_status==="done"&&c.export_url);
+  document.getElementById("bundleBtn").disabled=busy||!exported;
+  els.openExportsBtn.disabled=busy||!exported;
+  for(const el of [els.selectVisibleBtn,els.acceptSelectedBtn,els.ignoreSelectedBtn,els.acceptTopBtn])el.disabled=busy||!hasClips;
+  els.acceptSelectedBtn.disabled=els.ignoreSelectedBtn.disabled=busy||!state.selectedIds.size;
+  els.acceptTopBtn.disabled=busy||!clips.some(c=>c.score>=80&&c.status!=="accepted");
+  document.querySelectorAll("#filterTabs button,#clipsGrid button,#clipsGrid input").forEach(el=>el.disabled=busy);
+  document.querySelectorAll("#clipsGrid a[download]").forEach(el=>{el.tabIndex=busy?-1:0;el.setAttribute("aria-disabled",String(busy));});
+  if(window.updateDeveloperControls)window.updateDeveloperControls();
+  document.getElementById("cancelBtn").disabled=state.cancelling||job?.status==="cancelling"||(!state.upload&&!isBusy());
+}
+function put(id,value){const el=document.getElementById(id);if(el.textContent!==String(value))el.textContent=value;}
+function progress(value, unknown=false){
+  const n=Math.max(0,Math.min(100,Number(value)||0));
+  els.progressFill.style.width=`${n}%`;
+  put("overallPercent",unknown?"—":`${n}%`);
+  const track=document.getElementById("overallTrack");
+  if(unknown)track.removeAttribute("aria-valuenow");else track.setAttribute("aria-valuenow",String(n));
+}
+function message(title,detail,kind,value,unknown=false){
+  els.statusBanner.classList.remove("hidden");els.statusBanner.dataset.state=kind;
+  put("statusTitle",title);put("statusMsg",detail);els.statusMsg.title=detail;progress(value,unknown);
+}
+function clearPanels(){transferPanel(null);document.getElementById("analysisPanel").classList.add("hidden");document.getElementById("renderPanel").classList.add("hidden");}
+function startMessage(title,detail){clearPanels();message(title,detail,"working",0,true);}
+function showError(detail){clearPanels();message("REQUEST FAILED",detail,"error",0,true);}
+function updateAnalysisPanel(job) {
+  const panel=document.getElementById("analysisPanel"), a=job?.analysis;
+  if(!a?.stage || !["analyzing","cancelling"].includes(job.status)||job.clips?.length&&job.status==="cancelling"){panel.classList.add("hidden");return;}
+  panel.classList.remove("hidden");
+  const put=(id,value)=>document.getElementById(id).textContent=value;
+  const now=Date.now()/1000, active=job.status==="analyzing"||job.status==="cancelling";
+  const delta=active?Math.max(0,now-(a.updated_at||now)):0;
+  put("analysisStage",a.stage);put("analysisDevice",a.device||"—");document.getElementById("analysisDevice").title=a.device||"";
+  put("analysisPercent",a.percent==null?"Working…":`${a.percent}%`);
+  document.getElementById("analysisFill").parentElement.classList.toggle("indeterminate",a.percent==null);
+  document.getElementById("analysisFill").style.width=`${a.percent||0}%`;
+  const ai=a.stage==="Local AI semantic review";
+  put("analysisMedia",a.total_seconds==null?"—":ai?`${a.processed_seconds} / ${a.total_seconds} clips`:`${fmtTime(a.processed_seconds||0)} / ${fmtTime(a.total_seconds)}`);
+  put("analysisSpeed",a.speed!=null&&active&&delta<30?(ai?`${a.speed} clips/s`:`${a.speed}x real time`):"—");
+  put("analysisElapsed",fmtTime((a.stage_elapsed||0)+delta));
+  put("analysisTotalElapsed",fmtTime(Math.max(0,(a.finished_at||now)-(a.started_at||now))));
+  put("analysisEta",a.eta_seconds!=null&&active&&delta<30?fmtTime(a.eta_seconds):active?(a.percent==null?"Not measurable":"Calculating…"):"—");
+  put("analysisNote",`${job.analysis_mode==="fast"?"Fast mode: speech analysis covers shortlisted windows, not the entire source. ":"Full mode: speech analysis covers the whole source. "}ETA is for the current stage only; model loading and long segments may delay updates.`);
+}
+setInterval(()=>{if(!state.upload&&!state.starting&&state.currentJob?.status==="analyzing")updateAnalysisPanel(state.currentJob);},1000);
+function updateBanner(job) {
+  if(!job){clearPanels();message("READY TO IMPORT","Choose a source video to begin.","idle",0,true);return;}
+  const rendering=job.status==="rendering"||(job.status==="cancelling"&&job.clips?.some(c=>["queued","rendering"].includes(c.render_status)));
+  const transferring=job.status==="downloading"||(job.status==="cancelling"&&!rendering&&!job.analysis?.stage);
+  transferPanel(transferring&&job.transfer?job.transfer:null);
+  updateAnalysisPanel(job);
+  if(rendering)document.getElementById("analysisPanel").classList.add("hidden");
+  document.getElementById("renderPanel").classList.toggle("hidden",!rendering);
+  if(rendering){
+    const c=job.clips.find(c=>c.render_status==="rendering");
+    const p=c?.render_progress||0;
+    put("renderStage",c?.render_stage||"Preparing batch");put("renderPercent",`${p}%`);
+    document.getElementById("renderFill").style.width=`${p}%`;
+    const batch=(job.message||"").match(/(?:Clip|Rendering) (\d+)[/](\d+)/i);
+    put("renderCount",batch?`${batch[1]} / ${batch[2]}`:"Preparing…");
+    put("renderEncoder",c?.encoder_used||"Waiting…");
+    put("renderSpeed",c?.encode_speed?`${c.encode_speed.toFixed(2)}x`:"—");
+    put("renderEta",c?.eta_seconds!=null?fmtTime(Math.ceil(c.eta_seconds)):"—");
+  }
+  const titles={ready:"ANALYSIS COMPLETE",done:"EXPORT COMPLETE",partial:"PARTIAL SUCCESS",error:"JOB FAILED",cancelled:"CANCELLED",cancelling:"CANCELLING",queued:"QUEUED",downloading:"DOWNLOADING",analyzing:"ANALYZING",rendering:"RENDERING"};
+  const text=[job.error||job.message,...(job.warnings||[])].filter(Boolean).join(" · ");
+  message(titles[job.status]||job.status.toUpperCase(),text,job.status,job.progress);
+}
+
+function getVisibleClips(job) {
+  const clips = job?.clips || [];
+  if (state.filter === "all") return clips;
+  return clips.filter((c) => c.status === state.filter);
+}
+
+function renderJob(job, polling = false) {
+  state.currentJob = job;
+  updateBanner(job);
+
+  if (!job || !job.clips || job.clips.length === 0) {
+    if (els.clipsGrid.firstChild) els.clipsGrid.replaceChildren();
+    state.gridKey = null;
+    els.jobContent.classList.add("hidden");
+    els.emptyState.classList.remove("hidden");
+    if (job && ["ready", "done"].includes(job.status)) {
+      els.emptyState.classList.add("hidden");
+      els.jobContent.classList.remove("hidden");
+    }
+    updateCounts(job);
+    return;
+  }
+
+  els.emptyState.classList.add("hidden");
+  els.jobContent.classList.remove("hidden");
+
+  if (els.videoThumb.getAttribute("src") !== (job.thumbnail || "")) els.videoThumb.src = job.thumbnail || "";
+  els.videoTitle.textContent = job.title;
+  els.videoChannel.textContent = job.channel || "YouTube";
+  els.videoDuration.textContent = fmtTime(job.duration || 0);
+  els.heatmapTag.textContent = job.has_heatmap
+    ? "YouTube Most Replayed Heatmap Active"
+    : "Audio Energy + Speech Hook Mode";
+
+  updateCounts(job);
+
+  const visible = getVisibleClips(job);
+  const busy = ["queued","downloading","analyzing","rendering","cancelling"].includes(job.status);
+  const gridKey = JSON.stringify([job.job_id, state.filter, busy, visible.map(c => c.id)]);
+  // A polling tick must never replace the video elements during a running batch.
+  // Keep the same card DOM and update its small status area only when it changes.
+  if (polling && busy && state.gridKey === gridKey) {
+    const cards = Array.from(els.clipsGrid.children);
+    if (cards.length === visible.length) {
+      visible.forEach((clip, index) => {
+        const status = cards[index].querySelector(".clip-render-status");
+        const html = renderStatusHtml(clip, false, true);
+        if (status && status.dataset.lastHtml !== html) {
+          status.innerHTML = html;
+          status.dataset.lastHtml = html;
+        }
+      });
+      return;
+    }
+  }
+  state.gridKey = gridKey;
+  const fragment = document.createDocumentFragment();
+  for (const clip of visible) fragment.appendChild(buildClipCard(job, clip));
+  els.clipsGrid.replaceChildren(fragment);
+  sourceControls();
+}
+
+function buildClipCard(job, clip) {
+  const card = document.createElement("div");
+  card.className = `clip-card status-${clip.status}`;
+  const showingExport = state.viewExported.has(clip.id) && clip.export_url;
+  const busy = ["queued","downloading","analyzing","rendering","cancelling"].includes(job.status);
+
+  const videoSrc = showingExport
+    ? clip.export_url
+    : `${job.video_stream_url}#t=${clip.start},${clip.end}`;
+
+  card.innerHTML = `
+    <div class="clip-header">
+      <div class="clip-left">
+        <input type="checkbox" class="clip-select" data-id="${clip.id}" ${
+    state.selectedIds.has(clip.id) ? "checked" : ""
+  } />
+        <strong>#${clip.index}</strong>
+        <span class="score-pill">Score ${clip.score}/100</span>
+      </div>
+      <span class="status-pill ${clip.status}">${clip.status}</span>
+    </div>
+
+    <div class="video-wrap ${showingExport ? "vertical" : ""}">
+      <video controls preload="none" src="${videoSrc}"></video>
+    </div>
+
+    <div class="clip-body">
+      <div class="signals">
+        ${clip.signals.map((s) => `<span class="signal-pill">${escapeHtml(s)}</span>`).join("")}
+      </div>
+
+      <div class="trim-row">
+        <div class="trim-box">
+          <label>Start (s)</label>
+          <div class="nudge-group">
+            <button class="nudge-btn" data-act="s-minus">-1s</button>
+            <input type="number" step="0.5" class="start-input" value="${clip.start}" />
+            <button class="nudge-btn" data-act="s-plus">+1s</button>
+          </div>
+        </div>
+        <div class="trim-box">
+          <label>End (s)</label>
+          <div class="nudge-group">
+            <button class="nudge-btn" data-act="e-minus">-1s</button>
+            <input type="number" step="0.5" class="end-input" value="${clip.end}" />
+            <button class="nudge-btn" data-act="e-plus">+1s</button>
+          </div>
+        </div>
+        <div class="duration-badge">${clip.duration.toFixed(1)}s</div>
+      </div>
+
+      <div class="clip-input-group">
+        <label>Top Hook Banner</label>
+        <input type="text" class="hook-input" value="${escapeAttr(clip.hook_text || "")}" />
+      </div>
+
+      <div class="clip-input-group">
+        <label>Shorts Title</label>
+        <input type="text" class="title-input" value="${escapeAttr(clip.title_idea || "")}" />
+      </div>
+
+      <div class="transcript-box">${escapeHtml(clip.transcript_preview || "No transcript captured for this segment.")}</div>
+
+      <div class="clip-actions">
+        <button class="btn ${clip.status === "accepted" ? "success" : "ghost"} accept-btn">Accept</button>
+        <button class="btn ${clip.status === "ignored" ? "danger" : "ghost"} ignore-btn">Ignore</button>
+      </div>
+
+      <div class="clip-render-status" style="display:contents">${renderStatusHtml(clip, showingExport, busy)}</div>
+    </div>
+  `;
+
+  card.querySelector(".clip-render-status").dataset.lastHtml = renderStatusHtml(clip, showingExport, busy);
+  const videoEl = card.querySelector("video");
+  if (!showingExport) {
+    videoEl.addEventListener("play", () => {
+      if (videoEl.currentTime < clip.start || videoEl.currentTime >= clip.end) {
+        videoEl.currentTime = clip.start;
+      }
+    });
+    videoEl.addEventListener("timeupdate", () => {
+      if (videoEl.currentTime >= clip.end) {
+        videoEl.pause();
+        videoEl.currentTime = clip.start;
+      }
+    });
+  }
+
+  card.querySelector(".clip-select").addEventListener("change", (e) => {
+    if (e.target.checked) state.selectedIds.add(clip.id);
+    else state.selectedIds.delete(clip.id);
+    sourceControls();
+  });
+
+  const startInput = card.querySelector(".start-input");
+  const endInput = card.querySelector(".end-input");
+  const saveTrim = async (newStart, newEnd) => {
+    const updated = await api(`/api/jobs/${job.job_id}/clips/${clip.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ start: newStart, end: newEnd }),
+    });
+    Object.assign(clip, updated);
+    renderJob(state.currentJob);
+  };
+
+  card.querySelector('[data-act="s-minus"]').onclick = () =>
+    saveTrim(Math.max(0, clip.start - 1), clip.end);
+  card.querySelector('[data-act="s-plus"]').onclick = () =>
+    saveTrim(Math.min(clip.end - 2, clip.start + 1), clip.end);
+  card.querySelector('[data-act="e-minus"]').onclick = () =>
+    saveTrim(clip.start, Math.max(clip.start + 2, clip.end - 1));
+  card.querySelector('[data-act="e-plus"]').onclick = () =>
+    saveTrim(clip.start, Math.min(job.duration || clip.end + 1, clip.end + 1));
+
+  startInput.onchange = () => saveTrim(parseFloat(startInput.value) || 0, clip.end);
+  endInput.onchange = () => saveTrim(clip.start, parseFloat(endInput.value) || clip.end);
+
+  card.querySelector(".hook-input").onchange = async (e) => {
+    const updated = await api(`/api/jobs/${job.job_id}/clips/${clip.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ hook_text: e.target.value }),
+    });
+    Object.assign(clip, updated);
+  };
+
+  card.querySelector(".title-input").onchange = async (e) => {
+    const updated = await api(`/api/jobs/${job.job_id}/clips/${clip.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ title_idea: e.target.value }),
+    });
+    Object.assign(clip, updated);
+  };
+
+  card.querySelector(".accept-btn").onclick = async () => {
+    const updated = await api(`/api/jobs/${job.job_id}/clips/${clip.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ status: "accepted" }),
+    });
+    Object.assign(clip, updated);
+    renderJob(state.currentJob);
+  };
+
+  card.querySelector(".ignore-btn").onclick = async () => {
+    const updated = await api(`/api/jobs/${job.job_id}/clips/${clip.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ status: "ignored" }),
+    });
+    Object.assign(clip, updated);
+    renderJob(state.currentJob);
+  };
+
+  const previewShortBtn = card.querySelector(".toggle-export-btn");
+  if (previewShortBtn) {
+    previewShortBtn.onclick = () => {
+      if (state.viewExported.has(clip.id)) state.viewExported.delete(clip.id);
+      else state.viewExported.add(clip.id);
+      renderJob(state.currentJob);
+    };
+  }
+
+  const metricsBtn=card.querySelector(".metrics-btn");
+  if(metricsBtn) metricsBtn.onclick=async()=>{try {const m={}; for(const k of ["views","likes","comments"]){const v=prompt(`Enter ${k}`,clip.metrics?.[k]||0);if(v===null)return; if(!/^\d+$/.test(v))throw Error("Enter a non-negative integer");m[k]=Number(v);}Object.assign(clip,await api(`/api/jobs/${job.job_id}/clips/${clip.id}/metrics`,{method:"POST",body:JSON.stringify(m)}));alert("Metrics saved.");}catch(e){alert(e.message);}};
+  if (["queued","downloading","analyzing","rendering","cancelling"].includes(job.status)) card.querySelectorAll("button,input").forEach(el=>el.disabled=true);
+  return card;
+}
+
+function renderStatusHtml(clip, showingExport, busy = false) {
+  if (clip.render_status === "idle") return "";
+  if (clip.render_status === "queued") {
+    return `<div class="render-bar"><span>Queued for export...</span></div>`;
+  }
+  if (clip.render_status === "rendering") {
+    return `<div class="render-bar"><span>${escapeHtml(clip.render_stage || "Rendering")} ${clip.render_progress || 0}% ${escapeHtml(clip.encoder_used || "")} ${clip.eta_seconds!=null?`· ETA ${Math.round(clip.eta_seconds)}s`:""}</span></div>`;
+  }
+  if (clip.render_status === "cancelled") return `<div class="render-bar"><span>Cancelled</span></div>`;
+  if (clip.render_status === "error") {
+    return `<div class="render-bar" style="color:#f87171;"><span>Error: ${escapeHtml(clip.render_error || "Render failed")}</span></div>`;
+  }
+  if (clip.render_status === "done") {
+    if (busy) return `<div class="render-bar"><span style="color:#4ade80;">Short Ready</span></div>`;
+    return `
+      <div class="render-bar">
+        <span style="color:#4ade80;">Short Ready</span>
+        <a class="btn ghost sm" href="${escapeAttr(clip.export_url.replace("/exports/","/download/"))}" download>Download</a><button class="btn ghost sm metrics-btn">Metrics</button><button class="btn ghost sm toggle-export-btn">${showingExport ? "View Original" : "Preview 9:16 Short"}</button>
+      </div>
+    `;
+  }
+  return "";
+}
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function escapeAttr(str) {
+  return escapeHtml(str).replace(/"/g, "&quot;");
+}
+
+function startPolling(jobId) {
+  if (state.pollTimer) clearInterval(state.pollTimer);
+  let requesting = false;
+  const timer = setInterval(async () => {
+    if (requesting) return;
+    requesting = true;
+    try {
+      const job = await api(`/api/jobs/${jobId}`);
+      const busy = ["queued", "downloading", "analyzing", "rendering", "cancelling"].includes(job.status);
+      if (state.pollTimer !== timer || state.currentJob?.job_id !== jobId) return;
+      renderJob(job, true);
+      if (!busy) {
+        clearInterval(timer);
+        state.pollTimer = null;
+        loadRecentJobs();
+      }
+    } catch (err) {
+      console.error(err);
+      put("statusMsg", "Status connection interrupted; retrying…");
+    } finally {
+      requesting = false;
+    }
+  }, 1200);
+  state.pollTimer = timer;
+}
+
+els.analyzeBtn.onclick = async () => {
+  if (locked()) return;
+  const url = els.urlInput.value.trim();
+  if (!document.getElementById("rights").checked) return alert("Confirm you have source rights first.");
+  if (!url) return alert("Please paste a YouTube video link first.");
+
+  const ct = els.contentType.value;
+  if (state.system?.content_profiles?.[ct]) {
+    const prof = state.system.content_profiles[ct];
+    if(document.getElementById("performance").value!=="fast") els.layoutMode.value = prof.default_layout;
+    if(document.getElementById("performance").value!=="fast") els.filterPreset.value = prof.default_filter;
+  }
+
+  state.selectedIds.clear();
+  state.viewExported.clear();
+  state.starting=true; sourceControls(); startMessage("STARTING ANALYSIS","Preparing your source…");
+  try {
+    const job = await api("/api/jobs/analyze", {
+      method: "POST",
+      body: JSON.stringify({
+        url, ...analysisOptions(),
+      }),
+    });
+    renderJob(job);
+    startPolling(job.job_id);
+  } catch (err) {
+    showError(err.message);
+  } finally {state.starting=false; sourceControls();}
+};
+
+els.recentJobs.onchange = async () => {
+  const jid=els.recentJobs.value;if(!jid||locked())return;
+  state.loadingProject=true;sourceControls();startMessage("OPENING PROJECT","Loading saved clips…");
+  state.selectedIds.clear();state.viewExported.clear();
+  if(state.pollTimer)clearInterval(state.pollTimer);state.pollTimer=null;
+  try{const job=await api(`/api/jobs/${jid}`);renderJob(job);if(isBusy())startPolling(jid);}
+  catch(e){showError(e.message);}finally{state.loadingProject=false;sourceControls();}
+};
+
+els.filterTabs.onclick = (e) => {
+  const btn = e.target.closest(".tab");
+  if (!btn || locked()) return;
+  document.querySelectorAll(".tab").forEach((t) => t.classList.remove("active"));
+  btn.classList.add("active");
+  state.filter = btn.dataset.filter;
+  if (state.currentJob) renderJob(state.currentJob);
+};
+
+els.selectVisibleBtn.onclick = () => {
+  if (!state.currentJob || locked()) return;
+  const visible = getVisibleClips(state.currentJob);
+  const allSelected = visible.every((c) => state.selectedIds.has(c.id));
+  if (allSelected) {
+    visible.forEach((c) => state.selectedIds.delete(c.id));
+  } else {
+    visible.forEach((c) => state.selectedIds.add(c.id));
+  }
+  renderJob(state.currentJob);
+};
+
+async function batchSet(status) {
+  if (!state.currentJob || locked()) return;
+  const ids = Array.from(state.selectedIds);
+  if (ids.length === 0) return alert("Select one or more clips first using the checkboxes.");
+  const job = await api(`/api/jobs/${state.currentJob.job_id}/clips/batch-status`, {
+    method: "POST",
+    body: JSON.stringify({ clip_ids: ids, status }),
+  });
+  state.selectedIds.clear();
+  renderJob(job);
+}
+
+els.acceptSelectedBtn.onclick = () => batchSet("accepted");
+els.ignoreSelectedBtn.onclick = () => batchSet("ignored");
+
+els.acceptTopBtn.onclick = async () => {
+  if (!state.currentJob || locked()) return;
+  const ids = state.currentJob.clips.filter((c) => c.score >= 80).map((c) => c.id);
+  if (ids.length === 0) return alert("No clips with score 80+ found.");
+  const job = await api(`/api/jobs/${state.currentJob.job_id}/clips/batch-status`, {
+    method: "POST",
+    body: JSON.stringify({ clip_ids: ids, status: "accepted" }),
+  });
+  renderJob(job);
+};
+
+els.renderBtn.onclick = async () => {
+  if (!state.currentJob || locked()) return;
+  state.starting=true;sourceControls();startMessage("STARTING RENDER","Preparing accepted clips…");
+  try {const job = await api(`/api/jobs/${state.currentJob.job_id}/render`, {
+    method: "POST",
+    body: JSON.stringify({
+      settings: {
+        layout: els.layoutMode.value,
+        filter_preset: els.filterPreset.value,
+        burn_captions: els.burnCaptions.checked,
+        caption_style: els.captionStyle.value,
+        show_hook_banner: els.showHookBanner.checked,
+        normalize_audio: els.normalizeAudio.checked,
+        use_nvenc: els.useNvenc.checked,
+        performance: document.getElementById("performance").value,
+        resolution: Number(document.getElementById("resolution").value),
+        encoder: document.getElementById("encoder").value,
+        face_tracking: document.getElementById("faceTracking").value,
+        trim_silence: document.getElementById("trimSilence").checked,
+        dynamic_crop: document.getElementById("faceTracking").value === "dynamic",
+        subtle_zoom: document.getElementById("subtleZoom").checked,
+      },
+    }),
+  });
+  renderJob(job);
+  startPolling(job.job_id);
+  }catch(e){showError(e.message);}finally{state.starting=false;sourceControls();}
+};
+
+els.openExportsBtn.onclick = async () => {
+  if (!state.currentJob || locked()) return;
+  await api(`/api/jobs/${state.currentJob.job_id}/open-exports`, { method: "POST" });
+};
+
+function analysisOptions(){return {authorized:document.getElementById("rights").checked,content_type:els.contentType.value,max_clips:Number(els.maxClips.value),source_resolution:Number(document.getElementById("sourceResolution").value),analysis_mode:document.getElementById("analysisMode").value,use_whisper:document.getElementById("whisper").checked,whisper_model:document.getElementById("whisperModel").value,use_semantic:document.getElementById("semantic").checked};}
+function chooseFile(){
+  if(locked())return;
+  if(!document.getElementById("rights").checked)return alert("Confirm source rights first.");
+  document.getElementById("localFile").click();
+}
+function importFile(file){
+  if(!file||locked())return;
+  if(!document.getElementById("rights").checked)return alert("Confirm source rights first.");
+  if(!/\.(mp4|mov|mkv|webm|avi|m4v)$/i.test(file.name))return alert("Choose a supported video file.");
+  if(!file.size||file.size>8*1024**3)return alert("Choose a nonempty video up to 8 GiB.");
+  const form=new FormData();form.append("file",file);form.append("settings",JSON.stringify(analysisOptions()));
+  const xhr=new XMLHttpRequest();state.upload=xhr;sourceControls();
+  const start=performance.now();
+  startMessage("IMPORTING",file.name);progress(0);
+  document.getElementById("cancelBtn").disabled=false;
+  transferPanel({phase:"downloading",downloaded_bytes:0,total_bytes:file.size,percent:0,session_bytes:0},true);
+  xhr.upload.onprogress=e=>{
+    const ratio=e.lengthComputable&&e.total?Math.min(1,e.loaded/e.total):Math.min(1,e.loaded/file.size);
+    const bytes=Math.round(file.size*ratio), speed=bytes/Math.max(.001,(performance.now()-start)/1000);
+    progress(Math.round(ratio*100));
+    transferPanel({phase:"downloading",downloaded_bytes:bytes,total_bytes:file.size,percent:ratio*100,speed_bps:speed,eta_seconds:speed?(file.size-bytes)/speed:null,session_bytes:bytes},true);
+    if(ratio===1)els.statusMsg.textContent="Saving and validating local video…";
+  };
+  const finish=()=>{state.upload=null;sourceControls();document.getElementById("cancelBtn").disabled=!isBusy();};
+  const fail=msg=>{finish();clearPanels();message("IMPORT STOPPED",msg,"cancelled",0,true);};
+  xhr.onload=()=>{
+    let result;try{result=JSON.parse(xhr.responseText);}catch{fail("Invalid server response");return;}
+    if(xhr.status<200||xhr.status>=300){fail(typeof result.detail==="string"?result.detail:JSON.stringify(result.detail));return;}
+    state.selectedIds.clear();state.viewExported.clear();finish();renderJob(result);startPolling(result.job_id);
+  };
+  xhr.onerror=()=>fail("Local transfer failed. Try selecting the file again.");
+  xhr.onabort=()=>fail("Local transfer cancelled. Check Recent Projects if the server had already accepted it.");
+  xhr.open("POST","/api/jobs/import");xhr.send(form);
+}
+document.getElementById("importBtn").onclick=chooseFile;
+document.getElementById("localFile").onchange=e=>{importFile(e.target.files[0]);e.target.value="";};
+const dropZone=document.getElementById("dropZone");
+dropZone.onclick=chooseFile;
+dropZone.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();chooseFile();}};
+window.addEventListener("dragover",e=>{if(Array.from(e.dataTransfer?.types||[]).includes("Files")){e.preventDefault();dropZone.classList.add("drag-active");}});
+window.addEventListener("dragleave",e=>{if(!e.relatedTarget)dropZone.classList.remove("drag-active");});
+window.addEventListener("drop",e=>{if(e.dataTransfer?.files?.length){e.preventDefault();dropZone.classList.remove("drag-active");if(e.dataTransfer.files.length!==1)return alert("Choose one source video at a time.");importFile(e.dataTransfer.files[0]);}});
+document.getElementById("cancelBtn").onclick=async()=>{
+  if(state.upload){state.upload.abort();return;}
+  if(!isBusy()||state.cancelling||state.currentJob?.status==="cancelling")return;
+  const jid=state.currentJob.job_id;state.cancelling=true;sourceControls();
+  if(state.pollTimer)clearInterval(state.pollTimer);state.pollTimer=null;
+  put("statusTitle","CANCELLING");
+  try{renderJob(await api(`/api/jobs/${jid}/cancel`,{method:"POST"}));}
+  catch(e){put("statusMsg",e.message);}
+  finally{state.cancelling=false;sourceControls();if(isBusy())startPolling(jid);}
+};
+document.getElementById("bundleBtn").onclick=()=>{if(state.currentJob&&!locked())window.location.href=`/api/jobs/${state.currentJob.job_id}/bundle`;};
+window.addEventListener("unhandledrejection",e=>{e.preventDefault();alert(e.reason?.message||String(e.reason));});
+initSystem().finally(sourceControls); loadRecentJobs();
+els.urlInput.addEventListener("input",sourceControls);
+for(const id of ["rights","whisper"])document.getElementById(id).addEventListener("change",sourceControls);
+sourceControls();
+els.clipsGrid.addEventListener("click",e=>{if(locked()&&e.target.closest("a,button,input")){e.preventDefault();e.stopImmediatePropagation();}},true);
+
+function applyPerformance(){
+ const mode=document.getElementById("performance").value;
+ document.getElementById("resolution").value=mode==="fast"?"720":"1080";
+ document.getElementById("faceTracking").value=mode==="fast"?"off":mode==="quality"?"dynamic":"static";
+ els.normalizeAudio.checked=mode!=="fast";
+ els.layoutMode.value=mode==="fast"?"blur_bg":"auto";
+ els.filterPreset.value=mode==="fast"?"none":"clean_vibrant";
+ document.getElementById("subtleZoom").checked=false;
+ document.getElementById("trimSilence").checked=false;
+}
+document.getElementById("performance").onchange=applyPerformance;

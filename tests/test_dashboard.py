@@ -1,0 +1,52 @@
+"""Optional browser regression test: pip install playwright; playwright install chromium."""
+import shutil, time, unittest
+from pathlib import Path
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:
+    sync_playwright = None
+STATIC=Path(__file__).resolve().parents[1]/'app'/'static'
+
+@unittest.skipIf(sync_playwright is None, "Optional Playwright browser test")
+class DashboardTest(unittest.TestCase):
+ def test_job_lifecycle(self):
+    clip=dict(id='clip_1',index=1,start=2,end=25,duration=23,score=90,status='accepted',signals=['Speech hook'],hook_text='Example',title_idea='Example Short',transcript_preview='Example transcript',render_status='idle',render_progress=0)
+    job=dict(job_id='abcd1234',title='Example podcast',channel='Local video',duration=90,thumbnail='',has_heatmap=False,video_stream_url='/api/jobs/abcd1234/video',clips=[clip],status='ready',progress=100,message='Review clips',warnings=[])
+    errors=[]
+    with sync_playwright() as pw:
+      browser=pw.chromium.launch(headless=True,executable_path=shutil.which('chromium') or None,args=['--no-sandbox'])
+      p=browser.new_page(viewport={'width':1380,'height':880});p.on('pageerror',lambda err:errors.append(str(err)))
+      html=(STATIC/'index.html').read_text().replace('<script src="/static/app.js?v=341"></script>','').replace('<script src="/static/developer.js?v=341"></script>','').replace('<link rel="stylesheet" href="/static/styles.css?v=341" />','')
+      p.set_default_timeout(5000);p.set_content(html);p.add_style_tag(content=(STATIC/'styles.css').read_text())
+      p.evaluate('(job)=>{window.mockJob=job;}',job)
+      p.evaluate("""()=>{
+        window.fetch=async (path,opts={})=>{
+          let j=window.mockJob, data=j;
+          if(path==='/api/system')data={encoders:{libx264:{ok:true,speed:4,error:''},h264_qsv:{ok:true,speed:2,error:''},h264_nvenc:{ok:false,speed:0,error:'Missing DLL'}},has_nvenc:false,presets:[{key:'none',label:'Raw',description:'None'}],content_profiles:{}};
+          else if(path==='/api/jobs')data=[j];
+          else if(path.endsWith('/render')){Object.assign(j,{status:'rendering',progress:0,message:'Clip 1/1: Encoding'});Object.assign(j.clips[0],{render_status:'rendering',render_stage:'Encoding',encoder_used:'libx264'});}
+          else if(path.endsWith('/cancel')){Object.assign(j,{status:'cancelled',message:'Cancelled'});j.clips[0].render_status='cancelled';}
+          else if(path.endsWith('/analyze')){Object.assign(j,{status:'downloading',progress:12,clips:[],message:'Preparing source',transfer:{phase:'downloading',percent:25,downloaded_bytes:1024,total_bytes:4096,speed_bps:100,session_bytes:1024}});}
+          return {ok:true,json:async()=>JSON.parse(JSON.stringify(data))};
+        };
+        window.XMLHttpRequest=class{constructor(){this.upload={};this.status=200;}open(){} send(){this.upload.onprogress({lengthComputable:true,loaded:4,total:4});Object.assign(window.mockJob,{status:'analyzing',progress:52,clips:[],error:null,message:'Scanning audio'});this.responseText=JSON.stringify(window.mockJob);this.onload();}abort(){this.onabort();}};
+      }""")
+      p.add_script_tag(content=(STATIC/'app.js').read_text())
+      def text(id, expected):p.wait_for_function('(args)=>document.getElementById(args[0]).textContent===args[1]',arg=[id,expected])
+      def footer():
+        b=p.locator('#statusBanner').bounding_box();self.assertAlmostEqual(b['y']+b['height'],880,delta=2)
+      p.locator('#recentJobs').select_option('abcd1234');p.locator('.clip-card').wait_for();footer();p.locator('#renderBtn').click();p.locator('#renderPanel').wait_for()
+      p.evaluate("window.originalVideo=document.querySelector('.clip-card video');window.originalCard=document.querySelector('.clip-card')")
+      for n in (15,35,65):
+        p.evaluate('(n)=>{window.mockJob.progress=n;Object.assign(window.mockJob.clips[0],{render_progress:n,eta_seconds:25,encode_speed:2.5});}',n);text('overallPercent',f'{n}%');footer()
+        self.assertTrue(p.evaluate("window.originalVideo===document.querySelector('.clip-card video')&&window.originalCard===document.querySelector('.clip-card')"))
+        for sel in ('#analyzeBtn','#importBtn','#recentJobs','#encoder','#renderBtn','.accept-btn','.start-input','#selectVisibleBtn'):self.assertTrue(p.locator(sel).first.is_disabled(),sel)
+      p.evaluate("Object.assign(window.mockJob,{status:'done',progress:100,message:'Finished 1/1 Shorts.'});Object.assign(window.mockJob.clips[0],{render_status:'done',export_url:'/api/jobs/abcd1234/exports/clip_1'});");text('statusTitle','EXPORT COMPLETE');self.assertTrue(p.locator('#bundleBtn').is_enabled());self.assertTrue(p.locator('.toggle-export-btn').is_enabled());footer()
+      p.locator('#renderBtn').click();p.locator('#renderPanel').wait_for();p.locator('#cancelBtn').click();text('statusTitle','CANCELLED');self.assertTrue(p.locator('#renderBtn').is_enabled())
+      p.locator('#rights').check();p.locator('#urlInput').fill('https://youtube.com/watch?v=example');p.locator('#analyzeBtn').click();p.locator('#transferPanel').wait_for();footer();self.assertTrue(p.locator('#whisper').is_disabled())
+      p.evaluate('(a)=>Object.assign(window.mockJob,a)',dict(status='analyzing',progress=65,analysis=dict(stage='Transcribing shortlisted windows',device='NVIDIA CUDA',percent=50,processed_seconds=15,total_seconds=30,speed=3,eta_seconds=5,stage_elapsed=5,started_at=time.time()-5,updated_at=time.time())));p.locator('#analysisPanel').wait_for();self.assertTrue(p.locator('#transferPanel').is_hidden());text('analysisDevice','NVIDIA CUDA');footer()
+      p.evaluate("Object.assign(window.mockJob,{status:'error',error:'Example failure',progress:70})");text('statusTitle','JOB FAILED');self.assertTrue(p.locator('#analyzeBtn').is_enabled());self.assertTrue(p.locator('#analysisPanel').is_hidden())
+      p.locator('#localFile').set_input_files({'name':'test.mp4','mimeType':'video/mp4','buffer':b'test media'});text('statusTitle','ANALYZING');self.assertTrue(p.locator('#importBtn').is_disabled());footer();browser.close()
+    self.assertEqual(errors,[])
+
+if __name__=='__main__':unittest.main()

@@ -1,0 +1,157 @@
+# 3.4 — Developer tools
+
+See the README Developer control center section for current instructions. Back up the existing project and copy the ZIP contents into the existing directory; keep `.venv`, `data` and `exports`. No new dependencies are needed. Open Developer, refresh the cache, download a model if missing, save preferences, then preload it if desired. Native model loading may remain busy until the runtime returns; exact percentage and immediate cancellation are not available for that native call. Explicit model downloads support cancellation. The model manager uses the existing Hugging Face cache. The Developer logs show the application and selected library messages, not a full shell. The following sections document earlier releases and are historical.
+
+---
+
+# YT ClipForge 3.3 — Studio UI and stability
+
+## Upgrade (existing Windows installation)
+1. Close ClipForge and its terminal. Back up the existing folder.
+2. Extract the ZIP to a separate directory. Copy the **contents** of `YT_ClipForge_3_3` over your existing project, replacing source files when prompted. Keep the existing path, `.venv`, `data`, and `exports`.
+3. Run `launch.bat`. No additional dependencies or environment setup are needed for this upgrade if 3.2 was working. On a fresh installation follow the setup instructions below.
+
+## What's new
+- A desktop layout with distinct source and analysis controls, review workspace, export settings and an always-visible bottom status dock. The workspace scrolls independently of progress.
+- Overall job progress and current-stage detail: local upload, remote transfer, audio scanning, transcription, candidate analysis and rendering. Rendering shows current clip percentage, encoder, encoding speed and encoding-only ETA when available. Unknown values are not fabricated.
+- Source inputs, project switching, clip edits, batch actions and export settings are disabled while a job or start request is active. Cancel stays available for active jobs, then locks while cancellation is pending. Completion, errors and cancellation restore relevant controls. Downloads unlock when a completed export exists.
+- Polls are non-overlapping. Clip cards and video elements stay mounted during active render polling; a final refresh at completion restores export actions. Preview loading is deferred until requested. Media subprocesses use CREATE_NO_WINDOW on Windows to reduce possible console-window flashes. The Windows-specific behavior needs verification.
+- Includes the earlier CUDA DLL registration patch: GPU transcription is independent of NVENC encoding. No automatic repair of missing NVIDIA driver DLLs is attempted. Working Intel QSV and CPU encoders remain available. NVIDIA runtime packages already installed in the venv are retained. The encoder probe now preserves the beginning of error messages.
+- Asset query versions reduce the chance of stale WebView cache loading old UI files.
+
+## Current verification
+The new Chromium dashboard lifecycle test passed using mocked API and XHR responses (not live Windows PyWebView). Five existing performance tests passed, including real 720p renders in all three layouts. Python and JavaScript syntax checks passed. All 27 tests in the full regression suite passed, including real four-clip batch rendering, local import, simulated downloads, and the new UI lifecycle test. The download tests mock yt-dlp, so live retrieval is not verified. Physical GPU, real Whisper inference, actual YouTube transfers and Windows console/window behavior were not tested for 3.3. Prior test totals below are historical, not new 3.3 results. See TEST_RESULTS.txt.
+
+Optional browser test: `python -m pip install playwright`, `python -m playwright install chromium`, then `python -m unittest discover -s tests -p test_dashboard.py -v`. This is not a runtime dependency.
+
+---
+
+# ClipForge 3.2 — Offline analysis performance
+
+## Upgrade
+Close the app, back up your existing project and copy the contents of this ZIP over it. Retain `.venv`, `data`, and `exports`. No new dependencies are required; run `launch.bat`.
+
+## Analysis modes
+- **Fast (default):** stream the audio energy curve, shortlist up to requested clips + 2 promising windows, merge overlapping ranges with 3-second padding, and transcribe only these windows using Whisper beam size 1. Word-level captions are retained. Faster but can miss quiet or otherwise unsampled interesting speech. Full-source mode remains available.
+- **Full:** transcribe the full video in bounded chunks, with beam size 3. Better coverage but longer processing.
+- **Local AI** is now off by default; enable it only if an Ollama model is configured and you want semantic reranking.
+- The live analysis panel shows current stage, device/fallback reason, processed vs planned source time, elapsed time, throughput and estimated stage ETA when measurable. Model loading, silent audio and individual inference calls may delay updates; no exact end-to-end ETA is promised.
+- Audio energy uses FFmpeg streaming CPU decode, bounded memory, cancellation and a 90-second no-data timeout. CUDA is checked through CTranslate2; Whisper attempts CUDA INT8/FP16 when available, otherwise CPU INT8 (up to 8 threads). Windows CUDA requires compatible NVIDIA drivers and CUDA 12/cuBLAS/cuDNN 9 DLLs. See https://github.com/SYSTRAN/faster-whisper for setup. NVENC and QSV are independent video encoders, not Whisper accelerators. Driver errors must be fixed separately. A GPU failure during inference triggers CPU retry when an exception is recoverable.
+- Cached transcript ranges are reused on the same unchanged source path and settings; re-importing a file to a new path may not hit the cache. Fast and Full caches are separate. Adjusting timestamps outside transcribed coverage causes caption generation for the new range at render time. Cancellation is cooperative; a native Whisper inference/model-loading call may need to return first.
+- YouTube downloading and local upload are unchanged. First-time model downloads require internet; subsequent inference can run locally with cached models. No claim of measured real Whisper or Windows GPU speed is made.
+
+## Verification
+26 tests passed. Synthetic 20-minute mono WAV energy scan took 0.253 seconds in the Linux test environment (not a laptop or compressed-video benchmark). A simulated 60-minute energy timeline with six requested clips planned 347 seconds of transcription instead of 3600. Real Whisper/GPU inference, Windows UI, and YouTube transfers were not tested. See TEST_RESULTS.txt.
+
+---
+
+# ClipForge 3.1 — Source transfer update
+
+## Upgrade from 3.0
+Close the application, back up the existing project, then copy the contents of the new ZIP over the existing project directory. Keep `.venv`, `data`, and `exports`. No new Python dependencies are needed. Run `launch.bat`.
+
+## Source quality and download dashboard
+Select a maximum source quality before extracting: 480p (data saver), 720p (default), or 1080p (detail). The source cap is independent of the vertical export resolution; exporting at 1080p does not recover detail lost in a lower-resolution source. Only authorized sources should be processed. The actual selected format and size depend on availability. The downloader does not attempt to circumvent HTTP 403/429 restrictions.
+
+The dashboard shows transferred bytes, exact or estimated file total, remaining bytes, current transfer throughput in binary units and Mbps, per-file ETA, and cumulative bytes across observed streams. Separate audio/video streams have separate totals and ETAs; the final merged file size is shown on completion. Unknown data is shown as a dash. The measured throughput is not a full internet speed test. Server restrictions and connection performance cannot be guaranteed. The existing job ID is not reused by a new extraction; automatic cross-job download resume is not implemented.
+
+## Local source upload
+Check the source-rights box, click **Upload Local Video** or drop one file onto the window. MP4, MOV, MKV, WebM, AVI and M4V are accepted, up to 8 GiB, provided the source can be decoded. The progress panel shows browser-to-local-server transfer, not internet usage. The app copies the file into its own project storage; this consumes additional local disk space. After import, the same analysis and rendering pipeline runs. H.264 MP4 is recommended for browser previews. Some containers/codecs can be processed but may not preview in the browser. Cancel aborts the client upload; if the server already accepted it, check Recent Projects for the resulting job.
+
+## Validation
+21 regression tests passed, including synthetic FFmpeg rendering, local upload and simulated download telemetry. Live YouTube requests and Windows drag/drop behavior were not tested. See TEST_RESULTS.txt.
+
+---
+
+# YT ClipForge 3 — Local Viral Shorts Studio
+
+A performance-focused upgrade of ClipForge 2, preserving FastAPI, vanilla HTML/CSS/JS, PyWebView and FFmpeg. Import your own or properly authorized media, review candidate clips, and batch-render vertical MP4s. Scores are estimates, not probabilities or guarantees of virality.
+
+## Windows installation
+
+1. Install **64-bit Python 3.12** (recommended) or 3.13 from python.org. Python 3.15 is not recommended because native ML dependencies may not have compatible wheels.
+2. Extract this ZIP into a writable folder. Run `setup.bat` to create a virtual environment and install dependencies. Internet access is required for installation and first Whisper model download.
+3. For best results install FFmpeg with `ffprobe`, `libass` (subtitles) and `libx264`, and put it on PATH. Imageio's bundled FFmpeg is a fallback; YouTube merging may need full FFmpeg/FFprobe. Install a font with Devanagari support (e.g. Noto Sans Devanagari) for Hindi captions.
+4. Run `launch.bat`. To use an ordinary browser, run `launch.bat --web`. Close the terminal to stop the app. Only one instance should run at a time.
+
+Manual setup (PowerShell):
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe main.py --web
+```
+
+## Upgrade an existing ClipForge 2 installation (recommended)
+
+Close ClipForge completely. Back up your existing project folder. Extract the v3 ZIP separately and copy its contents into the existing **YT_ClipForge_2** project folder, allowing source files to be replaced. This archive does not include `data`, `exports` or `.venv`, so those folders are not replaced. Keep the original project path: saved jobs store absolute paths. Do not move the old virtual environment. In CMD opened in that existing folder, run:
+
+```cmd
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+.venv\Scripts\python.exe -m pip check
+launch.bat
+```
+
+If installing from scratch use setup.bat instead. The dependency file pins Faster-Whisper 1.2.1 and PyAV 18.1.1, the versions verified by the user to import successfully on their Windows machine. No Python reinstall is needed if the old environment is already working. Actual ASR still needs verification.
+
+## Performance settings (v3)
+
+The startup system endpoint performs real 2-second 1080x1920 synthetic encoding trials for CPU, Intel QSV and NVIDIA NVENC using balanced codec options. The dashboard shows the fastest working encoder in that trial. The first startup may take a few extra seconds; results are cached per process. Auto uses the measured order; explicit Intel/NVIDIA selections try that encoder first when it works, then fall back to other available encoders. Failed hardware encoders are remembered until restart; failures and actual chosen encoder are shown during rendering. Synthetic speeds are not quality-matched or promises of real clip speed. CPU can be selected explicitly; GPU availability is not inferred merely from a compiled encoder list.
+
+| Preset | Default resolution | CPU encode | Face tracking | Filters |
+|---|---|---|---|---|
+| Fast | 720x1280 | ultrafast, CRF 25 | Off | None; audio normalization off |
+| Balanced | 1080x1920 | veryfast, CRF 22 | Static | Clean vibrant; normalization on |
+| Quality | 1080x1920 | fast, CRF 19 | Dynamic | Clean vibrant; normalization on |
+
+Presets set UI defaults; individual controls can override them. Fast prioritizes speed and may produce larger files or reduced compression efficiency. All use H.264/AAC, 30 fps by default. Fast defaults to blur layout to preserve the entire source image; select smart crop with tracking off for a centered crop. Whisper model is chosen independently at analysis time (base by default). Captions remain enabled; enable a larger model if accuracy is insufficient.
+
+Changes: a single low-resolution FFmpeg sampling pass replaces repeated random face-frame seeks; results are cached in memory per source/range. Blur is computed on a quarter-resolution background before upscaling. Fast mode skips sharpening; filter thread counts are bounded by available logical CPUs. Whisper uses CPU INT8 with bounded threads and beam size 3, and retains the previous CUDA attempt/fallback. Transcription slices are cached on disk in `data/transcripts`, keyed by source path, size, modification time, model and timestamps. Re-analysis of the same source path can reuse completed chunks; importing a new copy creates a new source path, so it may not hit this cache. Successfully completed full transcription avoids unnecessary per-clip ASR. If ASR fails during rendering, remaining per-clip retries are skipped for that batch with a warning. Restart/re-render after resolving the cause.
+
+Rendering exposes the current stage, actual encoder, encoding speed and encoding-only ETA. Per-stage wall times are stored in job JSON. CPU/GPU filters and decoding are still CPU-based in this release; no CUDA/QSV filter chain or concurrent rendering was added, because mixed filter support and shared hardware resource contention need target-machine tests. Face tracking remains sampled and not active-speaker detection. No exact speedup is promised. Test one short authorized local source first and compare with the previous settings.
+
+## Workflow
+
+- Confirm source rights, then choose **Import File** for MP4 or other supported local media (MP4/H.264 recommended for browser previews), or an authorized YouTube link where downloading is permitted. Rights confirmation is not a substitute for compliance with platform terms. For your own YouTube content, prefer downloading it through the official creator tools and importing the file. No access-control bypass is implemented.
+- Choose profile and clip count. Whisper transcribes the source before ranking; it can be disabled for a quick energy/caption-only pass. Model sizes trade speed for accuracy. Hindi/Hinglish support depends on the model and audio quality.
+- Review suggested clips, adjust timestamps, titles and hooks, accept or ignore individually or in batches. A score is a heuristic estimate, not a probability. Quiet moments and context can still be missed.
+- Choose layout, caption style, color grade, audio normalization, dynamic crop, optional subtle punch-in and edge silence trim. Render accepted clips, preview, download individually, or download a ZIP. Exports contain MP4s and `shorts_metadata.json`.
+- Cancel busy jobs; rendering stops the FFmpeg child promptly, but downloads, ASR and model requests stop at their next checkpoint. Interrupted jobs are marked on startup; render again or re-import as needed. Re-render failed accepted clips by rendering the accepted set again.
+
+## Optional semantic AI (local Ollama)
+
+Install Ollama and start a local model that supports JSON output. Set the actual installed model name before launching. Example PowerShell:
+
+```powershell
+$env:CLIPFORGE_OLLAMA_MODEL = 'qwen2.5:3b'
+.\launch.bat
+```
+
+The app sends candidate excerpts to the local server at 127.0.0.1:11434. No cloud API key is needed. If unavailable it falls back to heuristic scoring and shows a warning. It reranks candidate excerpts; it does not scan the entire video with a multimodal model or guarantee accurate titles. Review all AI metadata. The model must be installed separately and the local Ollama integration has not been tested against a live model in this environment.
+
+## Optional publishing and metrics (CLI)
+
+Install `requirements-publish.txt` into the same venv. Enable YouTube Data API v3 in your own Google Cloud project, configure consent, create a Desktop OAuth client, and save its credentials privately as `client_secrets.json` (never commit or share it). See https://developers.google.com/youtube/data/guides/uploading_a_video and https://developers.google.com/youtube/data/reference/rest/v3/videos/insert. Use only your own channel and authorized content. Close the app before running the CLI to avoid concurrent JSON writes. Find job and clip IDs in `data/jobs/*.json` or export metadata.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-publish.txt
+.\.venv\Scripts\python.exe publish.py upload JOB_ID CLIP_ID --privacy private --made-for-kids no
+.\.venv\Scripts\python.exe publish.py metrics JOB_ID CLIP_ID
+```
+
+Choose the made-for-kids value accurately for each video. Upload requires explicit confirmation and OAuth in a browser; no automatic public posting. Optional `--publish-at` takes a future ISO-8601 timestamp with timezone and private privacy. API availability, quota and scheduling restrictions apply. No credentials are included; live uploads and metrics retrieval are unverified. Metrics can also be entered manually from the dashboard. No automatic score calibration is implemented.
+
+## Testing
+
+Install `requirements-test.txt`, then run `python -m unittest discover -s tests -v`. The real media tests use synthetic sources and require full FFmpeg and ffprobe on PATH. See TEST_RESULTS.txt for actual verification in the build environment. No personal videos, credentials, venv, model weights or test outputs are bundled.
+
+## Scope and remaining limitations
+
+- Dynamic crop is sampled dominant-face tracking, not true audio-visual active speaker diarization or multi-camera editing. Split layout duplicates two views of the same source. Subtle punch-in is a static zoom preset; advanced animated zooms, transitions, scene-aware edits and internal silence removal are not implemented. Edge silence trim preserves subtitle timing but metadata duration reflects selected source range, not necessarily final length.
+- Transcript/metadata quality, real GPU performance, Windows desktop behavior, installation on the target computer, live YouTube extraction, Whisper inference and Ollama inference require target-machine testing. YouTube heatmaps are opportunistic, not an official public API field. Download failures can be handled with local import.
+- The application is local-only, not a public hosted service. Automatic interrupted analysis resume, cache cleanup/retention UI, installer/executable and automatic performance-driven scoring are not included. The Windows batch scripts provide source installation and launch instead. Data/exports can be deleted manually after closing the application; keep anything you want to retain.
+- Basic ad detection and content-type inference are heuristic. Captions derived from YouTube JSON3 can have approximate word timing. Always review exports before publishing. Editing filters alone do not establish monetization eligibility, and copyrighted or reused content may be restricted.
+
+## 3.4.1 — GPU dependency checks
+
+In Developer, inspect NVIDIA GPU dependencies, run Retest CUDA & encoders, repair missing packages if necessary, and run Test actual CUDA inference using a locally installed model. See README for limitations and setup.bat --gpu. Keep the app open during package installation. NVENC requires a functional driver library and is not repaired by Python packages.

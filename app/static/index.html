@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>YT ClipForge 3.4.1 — Viral Shorts Studio</title>
+  <link rel="stylesheet" href="/static/styles.css?v=341" />
+</head>
+<body>
+  <nav class="studio-nav" aria-label="Workspace navigation"><div><button id="studioTab" class="btn ghost sm nav-active">Studio</button><button id="developerTab" class="btn ghost sm">Developer</button></div><span id="resourceSummary">Local processing</span><button id="logsToggle" class="btn ghost sm" aria-expanded="false">Live logs ▴</button></nav>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">CF</div>
+      <div>
+        <h1>YT ClipForge</h1>
+        <p class="subtitle">SHORTS STUDIO <span class="version">3.4.1</span></p>
+      </div>
+    </div>
+
+    <div class="url-bar">
+      <input
+        id="urlInput"
+        type="text"
+        placeholder="Paste a YouTube video URL"
+        autocomplete="off"
+      />
+      <select id="contentType" title="Content Preset">
+        <option value="auto">Auto Detect</option>
+        <option value="podcast">Podcast / Talk</option>
+        <option value="comedy">Comedy / Show</option>
+        <option value="gaming">Gaming / Stream</option>
+      </select>
+      <select id="maxClips" title="Max candidate clips">
+        <option value="6">6 clips</option>
+        <option value="10" selected>10 clips</option>
+        <option value="15">15 clips</option>
+      </select>
+      <button id="analyzeBtn" class="btn primary">Analyze URL</button><button id="importBtn" class="btn ghost">Import video</button><input type="file" id="localFile" accept="video/*,.mkv" hidden />
+    </div>
+
+    <div class="topbar-right">
+      <select id="recentJobs" title="Load previous project">
+        <option value="">Recent Projects...</option>
+      </select>
+      <span id="gpuBadge" class="badge muted">Checking GPU...</span>
+    </div>
+  </header>
+
+  <section class="source-settings" aria-label="Source and analysis settings"><label>Source quality <select id="sourceResolution" title="Maximum YouTube source resolution; independent of export resolution"><option value="480">480p · data saver</option><option value="720" selected>720p · balanced</option><option value="1080">1080p · detail</option></select></label><label><input id="rights" type="checkbox" /> I own or have permission to edit this source</label><label>Analysis <select id="analysisMode" title="Fast transcribes shortlisted windows; Full transcribes the entire source"><option value="fast" selected>Fast · shortlist</option><option value="full">Full · entire video</option></select></label><label><input id="whisper" type="checkbox" checked /> Whisper transcription</label><select class="hidden" id="whisperModel" aria-label="Whisper model"><option>tiny</option><option>base</option><option selected>small</option><option>medium</option></select><label><input id="semantic" type="checkbox" /> Local AI if configured</label></section>  <section id="dropZone" class="drop-zone" tabindex="0" role="button" aria-label="Choose or drop a local video">Drop an authorized video here or <strong>choose a file</strong> · MP4, MOV, MKV, WebM, AVI, M4V · up to 8 GiB · no internet download needed</section>
+
+  <main class="workspace">
+    <section class="clips-pane">
+      <div id="emptyState" class="empty-state">
+        <div class="empty-card">
+          <h2>Start a new project</h2>
+          <p>
+            Import a video you have permission to edit. ClipForge scans <strong>Most Replayed heatmaps</strong>, <strong>audio energy spikes</strong>,
+            and <strong>speech hooks</strong> to suggest promising moments. Accept or ignore clips in batch,
+            and auto-render Shorts ready to upload.
+          </p>
+          <div class="feature-pills">
+            <span>Heatmap Peak Detection</span>
+            <span>CUDA / hardware encoding when available</span>
+            <span>9:16 Smart Face Crop &amp; Blur BG</span>
+            <span>Word-by-Word Captions</span>
+          </div>
+        </div>
+      </div>
+
+      <div id="jobContent" class="hidden">
+        <div class="eyebrow review-label">02 / REVIEW &amp; SELECT</div><div class="video-summary">
+          <img id="videoThumb" class="thumb" src="" alt="" />
+          <div class="summary-meta">
+            <h2 id="videoTitle">Video Title</h2>
+            <div class="meta-line">
+              <span id="videoChannel"></span>
+              <span>•</span>
+              <span id="videoDuration"></span>
+              <span>•</span>
+              <span id="heatmapTag" class="tag"></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="batch-toolbar">
+          <div class="filter-tabs" id="filterTabs">
+            <button class="tab active" data-filter="all">All (<span id="cntAll">0</span>)</button>
+            <button class="tab" data-filter="pending">Pending (<span id="cntPending">0</span>)</button>
+            <button class="tab" data-filter="accepted">Accepted (<span id="cntAccepted">0</span>)</button>
+            <button class="tab" data-filter="ignored">Ignored (<span id="cntIgnored">0</span>)</button>
+          </div>
+          <div class="batch-actions">
+            <button id="selectVisibleBtn" class="btn ghost sm">Select All</button>
+            <button id="acceptSelectedBtn" class="btn success sm">Accept Selected</button>
+            <button id="ignoreSelectedBtn" class="btn danger sm">Ignore Selected</button>
+            <button id="acceptTopBtn" class="btn ghost sm">Accept Score 80+</button>
+          </div>
+        </div>
+
+        <div id="clipsGrid" class="clips-grid"></div>
+      </div>
+    </section>
+
+    <aside class="editor-sidebar">
+      <div class="panel">
+        <div class="eyebrow">EXPORT SETTINGS</div><h3>Auto-Shorts Editor</h3>
+        <p class="panel-sub">Applied automatically to all Accepted clips.</p>
+
+        <label class="field"><span>Performance preset</span><select id="performance"><option value="fast" selected>Fast (720p)</option><option value="balanced">Balanced (1080p)</option><option value="quality">Quality (1080p)</option></select></label>
+        <label class="field"><span>Export resolution</span><select id="resolution"><option value="720">720 × 1280</option><option value="1080">1080 × 1920</option></select></label>
+        <label class="field hidden"><span>Encoder (tested)</span><select id="encoder"><option value="auto">Auto — fastest available</option><option value="cpu">CPU — libx264</option><option value="intel">Intel Quick Sync</option><option value="nvidia">NVIDIA NVENC</option></select></label>
+        <label class="field"><span>Face tracking</span><select id="faceTracking"><option value="off">Off — center crop</option><option value="static">Static — sampled faces</option><option value="dynamic">Dynamic — sampled motion</option></select></label>
+        <label class="field">
+          <span>9:16 Framing Layout</span>
+          <select id="layoutMode">
+            <option value="auto">Auto (Face Crop or Blur BG)</option>
+            <option value="smart_crop">Smart Face Crop (9:16)</option>
+            <option value="blur_bg">Blur Background + Full Frame</option>
+            <option value="split_cam">Split Screen (Top Cam + Bottom)</option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span>Visual Filter Preset</span>
+          <select id="filterPreset"></select>
+        </label>
+
+        <label class="field">
+          <span>Caption Animation Style</span>
+          <select id="captionStyle">
+            <option value="hormozi">Hormozi Highlight (Bold Yellow Pop)</option>
+            <option value="clean">Clean Bold</option>
+            <option value="minimal">Minimal Subtle</option>
+          </select>
+        </label>
+
+        <div class="toggles">
+          <label class="check">
+            <input type="checkbox" id="burnCaptions" checked />
+            <span>Burn Word-by-Word Captions</span>
+          </label>
+          <label class="check">
+            <input type="checkbox" id="showHookBanner" checked />
+            <span>Show Top Hook Banner (3.8s)</span>
+          </label>
+          <label class="check">
+            <input type="checkbox" id="normalizeAudio" checked />
+            <span>Normalize Audio (-14 LUFS)</span>
+          </label>
+          <label class="check hidden">
+            <input type="checkbox" id="useNvenc" checked />
+            <span>Allow NVIDIA if verified</span>
+          </label>
+        </div>
+
+        <div class="toggles"><label class="check"><input type="checkbox" id="trimSilence" /> Trim edge silence</label><label class="check"><input type="checkbox" id="subtleZoom" /> Subtle punch-in</label></div><div class="render-cta">
+          <button id="renderBtn" class="btn primary full" disabled>
+            Render Accepted Shorts (0)
+          </button>
+          <button id="bundleBtn" class="btn ghost full" disabled>Download Shorts ZIP</button><button id="openExportsBtn" class="btn ghost full" disabled>
+            Open Exports Folder
+          </button>
+        </div>
+      </div>
+
+      <div class="panel tips-panel">
+        <h4>Quick Workflow</h4>
+        <ol>
+          <li>Paste YouTube link &amp; pick content style.</li>
+          <li>Preview peaks &amp; nudge Start/End if needed.</li>
+          <li>Batch <strong>Accept</strong> / <strong>Ignore</strong> clips.</li>
+          <li>Click <strong>Render Accepted Shorts</strong>.</li>
+        </ol>
+      </div>
+    </aside>
+  </main>
+
+  <main id="developerPane" class="developer-pane hidden">
+    <div class="dev-heading"><div><div class="eyebrow">SYSTEM / DEVELOPER</div><h2>Processing control center</h2><p>Configure local hardware and install AI models before analyzing a source.</p></div><button id="devRefresh" class="btn ghost">Refresh hardware &amp; models</button></div>
+    <div id="devNotice" role="status" class="dev-notice">Loading preferences…</div>
+    <div class="dev-grid">
+      <section class="panel dev-panel"><h3>Resource allocation</h3><p class="panel-sub">Changes apply to the next job. Save releases existing models.</p>
+        <label class="field"><span>CPU worker threads (logical cores)</span><input type="number" id="devThreads" min="1" value="4" /></label>
+        <label class="field"><span>RAM budget (GiB; 0 = automatic)</span><input type="number" id="devRam" min="0" max="256" value="0" /></label>
+        <small>Advisory model admission and audio chunk sizing, not a hard process memory limit. OS and native libraries may use additional threads.</small>
+        <label class="field"><span>Whisper device</span><select id="devDevice"><option value="auto">Auto — CUDA if available</option><option value="cuda">Require NVIDIA CUDA</option><option value="cpu">CPU INT8</option></select></label>
+        <label class="field"><span>Video encoder preference</span><select id="devEncoder"><option value="auto">Auto — fastest tested</option><option value="nvidia">Prefer NVIDIA NVENC</option><option value="intel">Prefer Intel Quick Sync</option><option value="cpu">CPU libx264</option></select></label>
+        <label class="field"><span>Default Whisper model</span><select id="devModel"><option>tiny</option><option>base</option><option selected>small</option><option>medium</option></select></label>
+        <label class="check"><input type="checkbox" id="devPreload"/> Preload selected installed model at startup</label>
+        <label class="check"><input type="checkbox" id="devRelease" checked/> Release model memory after jobs</label>
+        <button id="devSave" class="btn primary full">Save preferences</button>
+      </section>
+      <section class="panel dev-panel"><h3>Hardware monitor</h3><p class="panel-sub">VRAM is checked before new GPU model allocations.</p><div id="devHardware" class="hardware-details">Not queried yet.</div><button id="devProbe" class="btn ghost full">Retest CUDA &amp; encoders</button><h4>Encoder diagnostics</h4><pre id="devEncoderErrors" class="dev-pre">—</pre></section>
+      <section class="panel dev-panel dev-models" id="gpuDependencyPanel"><div class="dev-heading"><div><h3>NVIDIA GPU dependencies</h3><p class="panel-sub">Inspect CUDA runtime wheels separately from the graphics driver and NVENC.</p></div></div><div id="gpuPackages">Checking installed packages…</div><div class="gpu-actions"><button id="devRepairGpu" class="btn primary">Install / repair missing GPU packages</button><button id="devCudaTest" class="btn ghost">Test actual CUDA inference</button></div><p class="panel-sub" id="gpuRepairNote">Explicit repair installs pinned NVIDIA wheels into this Python environment. Downloads can be large. No driver changes.</p><h4>CUDA diagnostics</h4><pre id="gpuDllReport" class="dev-pre">Run Retest CUDA &amp; encoders for individual DLL checks.</pre><p class="panel-sub" id="gpuInferenceReport">Actual inference: not tested.</p></section>
+      <section class="panel dev-panel dev-models"><div class="dev-heading"><div><h3>AI model manager</h3><p class="panel-sub">Models are downloaded only here; analysis loads installed models offline.</p></div><button id="devUnload" class="btn ghost">Release loaded models</button></div><div id="devModels">Checking local cache…</div><p class="panel-sub" id="devLoaded">Resident models: —</p><small>Preload warms the model on your saved device preference. Auto uses CPU if CUDA allocation fails. RAM/VRAM estimates are approximate.</small></section>
+    </div>
+  </main>
+  <section id="logDrawer" class="log-drawer hidden" aria-label="Live diagnostic logs"><div class="log-head"><div><strong>Live logs</strong> <small>Read-only · local session</small></div><label><input type="checkbox" id="logFollow" checked/> Follow</label><button id="logCopy" class="btn ghost sm">Copy logs</button><button id="logClear" class="btn ghost sm">Clear view</button><button id="logClose" class="btn ghost sm">Close ▾</button></div><div id="logOutput" class="log-output" role="log" aria-live="off"></div></section>
+  <footer id="statusBanner" class="status-banner" aria-label="Job progress">
+    <div class="status-text">
+      <strong id="statusTitle">Ready to import</strong>
+      <span id="statusMsg">Choose a source video to begin.</span><span id="overallPercent" class="overall-percent">—</span><button id="cancelBtn" class="btn ghost sm" disabled>Cancel job</button>
+    </div>
+    <div id="overallTrack" class="progress-track" role="progressbar" aria-label="Overall job progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+      <div id="progressFill" class="progress-fill" style="width: 0%"></div>
+    </div>
+    <div id="modelTaskPanel" class="transfer-panel hidden"><div class="transfer-heading"><strong id="modelTaskStage">Model maintenance</strong><span id="modelTaskElapsed">—</span></div><progress id="modelTaskProgress" max="100"></progress><small id="modelTaskNote">Native model initialization has no reliable percentage. Open Live logs for details.</small><button id="modelCancel" class="btn ghost sm" disabled>Cancel model download</button></div>
+    <div id="analysisPanel" class="transfer-panel hidden">
+      <div class="transfer-heading"><strong id="analysisStage">Analysis</strong><span id="analysisPercent">—</span></div>
+      <div class="progress-track"><div id="analysisFill" class="progress-fill"></div></div>
+      <div class="transfer-grid">
+        <div><small>Processing device</small><strong id="analysisDevice">—</strong></div>
+        <div><small>Processed / planned</small><strong id="analysisMedia">—</strong></div>
+        <div><small>Stage elapsed</small><strong id="analysisElapsed">—</strong></div>
+        <div><small>Analysis elapsed</small><strong id="analysisTotalElapsed">—</strong></div>
+        <div><small>Processing speed</small><strong id="analysisSpeed">—</strong></div>
+        <div><small>Stage ETA (estimate)</small><strong id="analysisEta">Calculating…</strong></div>
+      </div>
+      <small id="analysisNote">Estimates are stage-specific. Model loading and silent audio may delay progress updates.</small>
+    </div>
+    <div id="transferPanel" class="transfer-panel hidden">
+      <div class="transfer-heading"><strong id="transferTitle">Source download</strong><span id="transferPercent">—</span></div>
+      <div class="progress-track"><div id="transferFill" class="progress-fill"></div></div>
+      <div class="transfer-grid">
+        <div><small>Transferred (current file)</small><strong id="transferBytes">—</strong></div>
+        <div><small>File total</small><strong id="transferTotal">—</strong></div>
+        <div><small>Remaining</small><strong id="transferRemaining">—</strong></div>
+        <div><small>Transfer speed</small><strong id="transferSpeed">—</strong></div>
+        <div><small>File ETA</small><strong id="transferEta">—</strong></div>
+        <div><small>Session downloaded</small><strong id="transferSession">—</strong></div>
+      </div>
+      <small id="transferNote">Video and audio can be separate files. Speed is actual transfer throughput, not a line-speed test.</small>
+    </div>
+    <div id="renderPanel" class="transfer-panel hidden">
+      <div class="transfer-heading"><strong id="renderStage">Rendering</strong><span id="renderPercent">—</span></div>
+      <div class="progress-track"><div id="renderFill" class="progress-fill"></div></div>
+      <div class="transfer-grid render-grid"><div><small>Batch</small><strong id="renderCount">—</strong></div><div><small>Encoder</small><strong id="renderEncoder">—</strong></div><div><small>Encoding speed</small><strong id="renderSpeed">—</strong></div><div><small>Current clip ETA</small><strong id="renderEta">—</strong></div></div>
+    </div>
+  </footer>
+  <script src="/static/app.js?v=341"></script>
+  <script src="/static/developer.js?v=341"></script>
+</body>
+</html>
