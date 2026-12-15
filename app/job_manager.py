@@ -15,6 +15,7 @@ from app.database import Store
 from app.intelligence import discover, merge_candidates, segments_for, clip_from_range
 from app.diarization import diarize, speaker_for
 from app import diarization as dia
+from app import ai_first
 
 _JOBS_LOCK = threading.RLock()
 _JOBS: dict[str, VideoJob] = {}
@@ -95,7 +96,7 @@ def _warning(job_id,msg):
 def create_analysis_job(req: AnalyzeRequest, local_path=None, local_title=None):
     if not req.authorized: raise ValueError('Confirm you own the video or have permission to edit it.')
     jid=uuid.uuid4().hex[:12]
-    job=VideoJob(job_id=jid,url=req.url,video_id='',title=local_title or 'Fetching video...',content_type=req.content_type,status='analyzing' if local_path else 'downloading',progress=3,message='Preparing source...',use_whisper=req.use_whisper,whisper_model=req.whisper_model,authorized=req.authorized,analysis_mode=req.analysis_mode,ai_discovery=req.ai_discovery,analysis_prompt=req.analysis_prompt,speaker_diarization=req.speaker_diarization,num_speakers=req.num_speakers,speaker={"status":"pending","stage":"Waiting for clip discovery"} if req.speaker_diarization else {},source_resolution=None if local_path else req.source_resolution,transfer={"phase":"local" if local_path else "preparing"})
+    job=VideoJob(pipeline=req.pipeline,job_id=jid,url=req.url,video_id='',title=local_title or 'Fetching video...',content_type=req.content_type,status='analyzing' if local_path else 'downloading',progress=3,message='Preparing source...',use_whisper=req.use_whisper,whisper_model=req.whisper_model,authorized=req.authorized,analysis_mode=req.analysis_mode,ai_discovery=req.ai_discovery,analysis_prompt=req.analysis_prompt,speaker_diarization=req.speaker_diarization,num_speakers=req.num_speakers,speaker={"status":"pending","stage":"Waiting for clip discovery"} if req.speaker_diarization else {},source_resolution=None if local_path else req.source_resolution,transfer={"phase":"local" if local_path else "preparing"})
     with _JOBS_LOCK:
         ensure_idle(); _JOBS[jid]=job; _CANCEL[jid]=threading.Event(); _SPEAKER_CANCEL[jid]=threading.Event(); _save_job(job)
         log("Job",f"Started analysis {jid}")
@@ -127,11 +128,11 @@ def _run_analysis_worker(jid,req,local_path=None,local_title=None):
                 now=time.monotonic()
                 if now-last_save>=0.8 or metrics.get('phase')!='downloading':
                     _save_job(job); last_save=now
-        info=local_video_info(local_path,local_title or local_path.name) if local_path else download_youtube_video(req.url,jid,dl,req.source_resolution,transfer)
+        info=local_video_info(local_path,local_title or local_path.name) if local_path else download_youtube_video(req.url,jid,dl,req.source_resolution,transfer,include_heatmap=False) if req.pipeline=='ai_first' else download_youtube_video(req.url,jid,dl,req.source_resolution,transfer)
         _check_cancel(jid)
         path=Path(info['video_path']); duration=float(info['duration'])
         if not 2<=duration<=14400: raise ValueError('Source must be between 2 seconds and 4 hours.')
-        _update_job(jid,video_id=info['video_id'],title=info['title'],channel=info['channel'],duration=duration,thumbnail=info['thumbnail'],video_path=str(path),video_stream_url=f'/api/jobs/{jid}/video',has_heatmap=bool(info['heatmap']),status='analyzing',progress=52,message='Scanning audio energy...')
+        _update_job(jid,video_id=info['video_id'],title=info['title'],channel=info['channel'],duration=duration,thumbnail=info['thumbnail'],video_path=str(path),video_stream_url=f'/api/jobs/{jid}/video',has_heatmap=bool(info['heatmap']) and req.pipeline!='ai_first',status='analyzing',progress=52,message='Preparing full transcription' if req.pipeline=='ai_first' else 'Scanning audio energy...')
         stage_clock=time.monotonic(); started=time.time(); stage_name=''; last_report=0.; previous_device=''; rate_clock=stage_clock; rate_base=0.
         def analysis(stage, done=0., total=None, device='', low=52, high=80):
             nonlocal stage_clock,stage_name,last_report,previous_device,rate_clock,rate_base
@@ -147,6 +148,32 @@ def _run_analysis_worker(jid,req,local_path=None,local_title=None):
                 if device.startswith(('NVIDIA CUDA','CPU INT8')): job.asr_device=device
                 if changed or now-last_report>=1 or ratio==1:
                     _save_job(job); last_report=now
+        if req.pipeline=='ai_first':
+            model=am.ollama_model()
+            if not model: raise ValueError('Configure and download an Ollama model in Developer before AI-first analysis.')
+            if not is_whisper_available(): raise ValueError('Install the speech recognition model in Developer first.')
+            dia.release(); am.release_ollama()
+            label='Transcribing full source'
+            analysis(label,0,duration,'Preparing speech recognition',52,76)
+            captions=transcribe_ranges(path,[(0.,duration)],req.whisper_model,fast=False,check_cancel=lambda:_check_cancel(jid),progress=lambda d,t,dev:analysis(label,d,t,dev,52,76) if dev.startswith(('NVIDIA CUDA','CPU INT8','Cache')) else analysis(dev,device='Speech recognition setup',low=52,high=52))
+            _check_cancel(jid); store().save_transcript(jid,captions)
+            _update_job(jid,full_transcript_ready=True,transcript_ranges=[(0.,duration)],progress=76)
+            release_models()
+            ranges={'Identifying video type':(76,80),'Mapping topics':(80,88),'Discovering stories and clips':(88,98),'Merging and ranking':(98,99)}
+            def ai_progress(stage,done,total,device,metrics):
+                analysis(stage,done,total,device,*ranges[stage])
+                with _JOBS_LOCK:
+                    job=_JOBS[jid]; job.analysis.update(unit='batches',**metrics); _save_job(job)
+            result=ai_first.analyze(captions,duration,info['title'],model,req.analysis_prompt,req.min_duration,req.max_duration,check=lambda:_check_cancel(jid),progress=ai_progress,warn=lambda msg:_warning(jid,msg))
+            clips=result['clips']
+            for rank,c in enumerate(clips,1): c.index=rank; c.preview_url=f'/api/jobs/{jid}/video#t={c.start},{c.end}'
+            _check_cancel(jid)
+            if developer_settings().release_after_job: model_manager.release_all()
+            with _JOBS_LOCK:
+                _check_cancel(jid)
+                _update_job(jid,clips=clips,topics=result['topics'],ai_category=result['category'],ai_failed_batches=result['failed_batches'],status='ready' if clips or not result['failed_batches'] else 'error',progress=100,analysis={**_JOBS[jid].analysis,'stage':'Analysis complete','percent':100,'finished_at':time.time(),'eta_seconds':None},message=f'Found {len(clips)} AI candidates across {len(result["topics"])} topics. Review before rendering.'+(' Some AI batches failed; reuse the source to retry cached analysis.' if result['failed_batches'] else ''))
+            _SPEAKER_CANCEL.pop(jid,None)
+            return
         analysis('Scanning audio energy',0,duration,'CPU · FFmpeg',52,56)
         energy=compute_audio_energy_curve(path,duration,progress=lambda d,t:analysis('Scanning audio energy',d,t,'CPU · FFmpeg',52,56),check_cancel=lambda:_check_cancel(jid))
         _check_cancel(jid); captions=info['captions']; profile=infer_profile(info['title'],captions) if req.content_type=='auto' else req.content_type
@@ -245,6 +272,8 @@ def _run_analysis_worker(jid,req,local_path=None,local_title=None):
 def _run_speaker_worker(jid):
     job=get_job(jid); event=_SPEAKER_CANCEL.setdefault(jid,threading.Event())
     started=time.time(); stage_started=time.monotonic(); previous=''; base=0; last_save=0; state={}
+    ranges=merge_ranges([(max(0,c.start-1),min(job.duration,c.end+1)) for c in job.clips if c.status==ClipStatus.accepted]) if job.pipeline=='ai_first' else None
+    media_duration=sum(b-a for a,b in ranges) if ranges is not None else job.duration
     def check():
         if event.is_set(): raise RenderCancelled('Speaker identification skipped')
     def progress(data):
@@ -254,7 +283,7 @@ def _run_speaker_worker(jid):
         if changed: stage_started=now; previous=stage; base=done or 0; log('Speaker',stage+' · '+str(data.get('device','')))
         elapsed=now-stage_started
         speed=(done-base)/elapsed if done is not None and done>base and elapsed>=.5 else None
-        state=dict(status='running',stage=stage,device=data.get('device',''),completed=done,total=total,percent=round(100*done/total,1) if total and done is not None else None,speed=round(speed,2) if speed else None,media_speed=round(speed*job.duration/total,2) if speed and total and total>1 else None,eta_seconds=round((total-done)/speed,1) if speed and total and done<total else None,stage_elapsed=elapsed,started_at=started,updated_at=time.time())
+        state=dict(status='running',stage=stage,device=data.get('device',''),completed=done,total=total,percent=round(100*done/total,1) if total and done is not None else None,speed=round(speed,2) if speed else None,media_speed=round(speed*media_duration/total,2) if speed and total and total>1 else None,eta_seconds=round((total-done)/speed,1) if speed and total and done<total else None,stage_elapsed=elapsed,started_at=started,updated_at=time.time())
         with _JOBS_LOCK:
             check(); job.speaker=state
             if changed or now-last_save>=.8 or done==total: _save_job(job); last_save=now
@@ -263,13 +292,13 @@ def _run_speaker_worker(jid):
         check(); progress({'stage':'Releasing competing AI models','device':'Preparing'})
         release_models(); am.release_ollama(); check()
         captions=store().transcript(jid) or []
-        turns=diarize(Path(job.video_path),job.duration,check,progress=progress,num_speakers=job.num_speakers)
+        turns=diarize(Path(job.video_path),job.duration,check,progress=progress,num_speakers=job.num_speakers,**({'ranges':ranges} if ranges is not None else {}))
         check()
         # Keep chronological transcript IDs stable while the user is editing clips.
         labeled=[{**seg,'speaker':speaker_for(seg['start'],seg['end'],turns)} for seg in captions]
         with _JOBS_LOCK:
             check(); store().save_transcript(jid,labeled)
-            final=dict(status='done',stage='Speaker identification complete',percent=100,speakers=len({t[2] for t in turns}),speed=round(job.duration/max(.001,time.time()-started),2),speed_unit='x real time')
+            final=dict(status='done',stage='Speaker identification complete',percent=100,speakers=len({t[2] for t in turns}),ranges=ranges,speed=round(media_duration/max(.001,time.time()-started),2),speed_unit='x real time')
     except RenderCancelled: final=dict(status='skipped',stage='Speaker identification skipped')
     except Exception as e:
         final=dict(status='error',stage='Speaker identification failed',error=str(e)[:500]); _warning(jid,'Speaker diarization unavailable: '+str(e))
@@ -298,12 +327,20 @@ def start_speaker(jid,num_speakers=None):
         job=get_job(jid); ensure_idle()
         if not job or not job.authorized or not job.video_path or not Path(job.video_path).is_file() or not store().transcript(jid): raise ValueError('An authorized source and saved transcript are required.')
         if job.status not in ('ready','done','partial'): raise JobConflict('Finish clip discovery first.')
+        if job.pipeline=='ai_first' and not any(c.status==ClipStatus.accepted for c in job.clips): raise ValueError('Accept and finalize clips before identifying speakers.')
         job.num_speakers=num_speakers; job.speaker_diarization=True; job.speaker={'status':'pending','stage':'Starting speaker identification'}
         _SPEAKER_CANCEL[jid]=threading.Event(); _save_job(job)
         threading.Thread(target=_run_speaker_worker,args=(jid,),daemon=True).start(); return job
 
 def _editable(job):
-    if job.status in _BUSY: raise JobConflict('Job is busy; wait or cancel before changing clips.')
+    if job.status in _BUSY or (job.pipeline=='ai_first' and job.speaker.get('status') in _SPEAKER_BUSY): raise JobConflict('Job is busy; wait or cancel before changing clips.')
+
+def _invalidate_speaker(job):
+    if job.pipeline=='ai_first' and job.speaker.get('status')=='done':
+        job.speaker={'status':'stale','stage':'Accepted ranges changed; rerun speakers if needed'}
+        rows=store().transcript(job.job_id)
+        if rows is not None: store().save_transcript(job.job_id,[{k:v for k,v in r.items() if k!='speaker'} for r in rows])
+
 
 def update_clip(job_id,clip_id,patch: ClipUpdateRequest):
     with _JOBS_LOCK:
@@ -327,6 +364,7 @@ def update_clip(job_id,clip_id,patch: ClipUpdateRequest):
                 clip.words=[WordTiming(**w) for s in segs for w in s.get('words',[]) if w['end']>start and w['start']<end]
                 clip.transcript_preview=' '.join(s['text'] for s in segs)[:420]
             else: clip.words=[]; clip.transcript_preview=''
+        if (changed and clip.status==ClipStatus.accepted) or (patch.status is not None and (clip.status==ClipStatus.accepted)!=(patch.status==ClipStatus.accepted)): _invalidate_speaker(job)
         for k in ('status','title_idea','hook_text'):
             v=getattr(patch,k)
             if v is not None: setattr(clip,k,v)
@@ -340,6 +378,7 @@ def batch_update_status(job_id,clip_ids,status):
         if not job:return None
         _editable(job)
         if not set(clip_ids)<= {c.id for c in job.clips}: raise ValueError('Unknown clip ID')
+        if any(c.id in clip_ids and (c.status==ClipStatus.accepted)!=(status==ClipStatus.accepted) for c in job.clips): _invalidate_speaker(job)
         for c in job.clips:
             if c.id in clip_ids: c.status=status
         _save_job(job); return job

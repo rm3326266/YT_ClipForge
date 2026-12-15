@@ -14,7 +14,7 @@ from app.transcriber import is_whisper_available
 from app.hardware import available_encoders
 from pydantic import BaseModel, Field
 STATIC_DIR=Path(__file__).resolve().parent/'static'
-app=FastAPI(title='YT ClipForge',version='4.0.2')
+app=FastAPI(title='YT ClipForge',version='4.1.0')
 app.mount('/static',StaticFiles(directory=str(STATIC_DIR)),name='static')
 
 @app.middleware('http')
@@ -172,7 +172,7 @@ def transcript_clip(job_id:str,req:TranscriptClipRequest):
             existing=update_clip(job_id,req.clip_id,ClipUpdateRequest(start=start,end=end))
             if existing is None: raise HTTPException(404,'Clip not found')
         else:
-            if len(job.clips)>=25: raise ValueError('Project already contains 25 clips.')
+            if job.pipeline=='legacy' and len(job.clips)>=25: raise ValueError('Legacy project already contains 25 clips.')
             candidate.preview_url=f'/api/jobs/{job_id}/video#t={start},{end}'
             job.clips.append(candidate); _save_job(job)
         return job.model_dump()
@@ -249,6 +249,9 @@ from typing import Literal
 def developer_info():
     return dict(settings=ds.settings().model_dump(),cores=ds.CORES,ram=ds.memory_info(),gpu=ds.gpu_info(),encoders=available_encoders(),gpu_packages=gd.inventory(),gpu_repair_supported=os.name=='nt',**mm.status())
 
+@app.get('/api/resources')
+def resources(): return dict(ram=ds.memory_info(),gpu=ds.gpu_info())
+
 @app.get('/api/developer/models')
 def developer_models(): return mm.inventory()
 
@@ -284,7 +287,7 @@ def developer_cancel(): return mm.cancel()
 def developer_startup():
     ds.install_library_logs()
     load_all_jobs()
-    ds.log('System','ClipForge 4.0.2 started')
+    ds.log('System','ClipForge 4.1.0 started')
     cfg=ds.settings()
     if cfg.preload_on_start:
         with _JOBS_LOCK: mm.start('preload',cfg.model)
@@ -292,7 +295,8 @@ def developer_startup():
 
 def preflight_model(req):
     if not req.authorized or not req.use_whisper: return
+    if req.pipeline=='ai_first' and not am.ollama_model(): raise ValueError('Download Qwen in Developer → AI model manager before starting AI analysis.')
     try: tr.cached_model_path(req.whisper_model)
     except Exception as exc:
         ds.log('Whisper',f'Model cache unavailable: {req.whisper_model}','WARNING')
-        raise ValueError(f'Whisper {req.whisper_model} is not installed. Open Developer → Model Manager to download it, or disable transcription.') from exc
+        raise ValueError(f'Whisper {req.whisper_model} is not installed. Open Developer → Model Manager to download it.' + (' Full transcription is required.' if req.pipeline=='ai_first' else ' Or disable transcription.')) from exc

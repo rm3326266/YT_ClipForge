@@ -76,7 +76,7 @@ def main() -> None:
             import webview
 
             webview.create_window(
-                "YT ClipForge 4.0.2 — Viral Shorts Studio",
+                "YT ClipForge 4.1.0 — Viral Shorts Studio",
                 url,
                 width=1380,
                 height=880,

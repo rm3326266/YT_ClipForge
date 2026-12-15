@@ -112,25 +112,27 @@ def preload(check_cancel=lambda:None,device=None):
         except BaseException: release(); raise
 
 
-def cache_key(path,duration,model,count):
+def cache_key(path,duration,model,count,ranges=None):
     import hashlib
     p=Path(path); st=p.stat(); m=Path(model)
     files=[(str(f.relative_to(m)),f.stat().st_size,f.stat().st_mtime_ns) for f in sorted(m.rglob('*')) if f.is_file() and '.cache' not in f.parts] if m.is_dir() else [(str(m),m.stat().st_size,m.stat().st_mtime_ns)]
-    return hashlib.sha256(json.dumps([str(p.resolve()),st.st_size,st.st_mtime_ns,duration,str(m.resolve()),files,count,'speaker-v2']).encode()).hexdigest()
+    data=[str(p.resolve()),st.st_size,st.st_mtime_ns,duration,str(m.resolve()),files,count,'speaker-v2']
+    if ranges is not None: data.append(ranges)
+    return hashlib.sha256(json.dumps(data).encode()).hexdigest()
 
 
 def valid_turns(turns,duration):
     return isinstance(turns,list) and all(isinstance(t,(tuple,list)) and len(t)==3 and type(t[0]) in (int,float) and type(t[1]) in (int,float) and math.isfinite(t[0]) and math.isfinite(t[1]) and 0<=t[0]<t[1]<=duration+1 and isinstance(t[2],str) for t in turns)
 
 
-def diarize(path,duration,check_cancel=lambda:None,*,progress=lambda data:None,num_speakers=None):
+def diarize(path,duration,check_cancel=lambda:None,*,progress=lambda data:None,num_speakers=None,ranges=None):
     from app.transcriber import _extract_wav_slice
     from app.advanced_models import speaker_path
     from app.dev_settings import settings,log
     from app.config import DATA_DIR
     cfg=settings(); model=speaker_path()
     if not model: raise RuntimeError('Install and download Community-1 in Developer first.')
-    key=cache_key(path,duration,model,num_speakers); cache=DATA_DIR/'speaker-cache'/f'{key}.json'
+    key=cache_key(path,duration,model,num_speakers,ranges); cache=DATA_DIR/'speaker-cache'/f'{key}.json'
     check_cancel()
     if cfg.speaker_cache and cache.is_file():
         try: turns=json.loads(cache.read_text(encoding='utf-8'))
@@ -141,10 +143,28 @@ def diarize(path,duration,check_cancel=lambda:None,*,progress=lambda data:None,n
         with tempfile.TemporaryDirectory() as temp:
             wav=Path(temp)/'source.wav'; output=Path(temp)/'turns.json'; metrics=Path(temp)/'progress.json'
             progress(dict(stage='Preparing speaker audio',device='CPU · FFmpeg'))
-            _extract_wav_slice(Path(path),0,duration,wav,check_cancel=check_cancel)
+            mapping=[]; input_duration=duration
+            if ranges is None:
+                _extract_wav_slice(Path(path),0,duration,wav,check_cancel=check_cancel)
+            else:
+                # One inference over concatenated accepted audio keeps speaker labels consistent.
+                import wave
+                cursor=0; gap=16000
+                with wave.open(str(wav),'wb') as out:
+                    out.setnchannels(1); out.setsampwidth(2); out.setframerate(16000)
+                    for idx,(a,b) in enumerate(ranges):
+                        check_cancel(); chunk=Path(temp)/'chunk.wav'
+                        _extract_wav_slice(Path(path),a,b,chunk,check_cancel=check_cancel)
+                        with wave.open(str(chunk),'rb') as f:
+                            frames=f.readframes(f.getnframes()); count=len(frames)//2
+                        out.writeframes(frames); mapping.append((cursor/16000,(cursor+count)/16000,a,b)); cursor+=count
+                        if idx+1<len(ranges): out.writeframes(b'\0'*(gap*2)); cursor+=gap
+                        progress(dict(stage='Preparing accepted audio',device='CPU · FFmpeg',completed=idx+1,total=len(ranges)))
+                input_duration=cursor/16000
             def attempt(device):
                 progress(dict(stage='Loading speaker model',device=device.upper()))
                 actual=preload(check_cancel,device)
+                if device=='auto' and actual.startswith('CPU'): log('Speaker',actual,'WARNING')
                 progress(dict(stage='Starting speaker inference',device=actual))
                 _PROCESS.stdin.write(json.dumps({'wav':str(wav),'output':str(output),'progress':str(metrics),'num_speakers':num_speakers})+'\n'); _PROCESS.stdin.flush()
                 _wait_file(output,check_cancel,cfg.speaker_timeout,metrics,progress)
@@ -159,7 +179,10 @@ def diarize(path,duration,check_cancel=lambda:None,*,progress=lambda data:None,n
                     release(); metrics.unlink(missing_ok=True); output.unlink(missing_ok=True)
                     turns=attempt('cpu')
                 check_cancel()
-                if not valid_turns(turns,duration): raise RuntimeError("Invalid speaker timestamps returned by model")
+                if not valid_turns(turns,input_duration): raise RuntimeError("Invalid speaker timestamps returned by model")
+                if ranges is not None:
+                    turns=[(a+max(0,t0-x),min(b,a+min(y,t1)-x),label) for t0,t1,label in turns for x,y,a,b in mapping if min(y,t1)>max(x,t0) and min(b,a+min(y,t1)-x)>a+max(0,t0-x)]
+                    if not valid_turns(turns,duration): raise RuntimeError('Invalid remapped speaker timestamps')
                 if cfg.speaker_cache:
                     cache.parent.mkdir(parents=True,exist_ok=True); _atomic_json(cache,turns)
                 return turns
@@ -172,7 +195,7 @@ def _load(model):
     from pyannote.audio import Pipeline
     torch.set_num_threads(max(1,int(os.getenv('CLIPFORGE_SPEAKER_THREADS','4'))))
     requested=os.getenv('CLIPFORGE_SPEAKER_DEVICE','auto')
-    device='cpu'
+    device='cpu'; fallback=''
     if requested!='cpu':
         try:
             if not torch.cuda.is_available(): raise RuntimeError('CUDA-enabled PyTorch or NVIDIA driver unavailable')
@@ -180,12 +203,12 @@ def _load(model):
             device='cuda'
         except Exception as exc:
             if requested=='cuda': raise RuntimeError('CUDA probe failed: '+str(exc)) from exc
-            print('CUDA unavailable; CPU fallback: '+str(exc),file=sys.stderr,flush=True)
+            fallback=str(exc); print('CUDA unavailable; CPU fallback: '+fallback,file=sys.stderr,flush=True)
     pipeline=Pipeline.from_pretrained(model)
     if pipeline is None: raise RuntimeError('Unable to load local pyannote pipeline')
     try: pipeline.to(torch.device(device))
     except Exception as exc: raise RuntimeError(device+' model placement failed: '+str(exc)) from exc
-    pipeline._clipforge_device=('NVIDIA CUDA · '+torch.cuda.get_device_name(0)) if device=='cuda' else ('CPU · pyannote (CUDA unavailable)' if requested=='auto' else 'CPU · pyannote')
+    pipeline._clipforge_device=('NVIDIA CUDA · '+torch.cuda.get_device_name(0)) if device=='cuda' else ('CPU · pyannote (CUDA unavailable: '+fallback[:200]+')' if requested=='auto' else 'CPU · pyannote')
     return pipeline
 
 

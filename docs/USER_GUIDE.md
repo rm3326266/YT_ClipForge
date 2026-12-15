@@ -1,3 +1,19 @@
+# 4.1 — AI-first Studio
+
+**Upgrade:** close ClipForge, back up your installation, then copy the source contents over the old folder. Keep `data`, `exports`, and `.venv` in place. Start with `launch.bat`. No new mandatory Python dependencies or database schema migrations.
+
+1. Developer: install/download your speech recognition model and Qwen2.5 3B. Keep the device preference on Auto, or require CUDA for speech recognition to avoid unintended CPU fallback. Ollama manages its own GPU offload; the progress panel reports its reported VRAM allocation. Install/Test PyTorch CUDA for optional Community-1 if needed.
+2. Studio: click New project, confirm source rights, paste the URL and choose quality, or import local video. Analysis always covers the entire audio. Advanced options contains the optional custom prompt. There is no clip-count choice or manual category.
+3. The full transcript is persisted before Qwen analysis. Qwen first classifies representative text samples, then maps topics and discovers clips from overlapping bounded windows. The model can return zero or many clips. IDs and duration are validated; duplicates are removed and related overlapping versions may merge. The topic map is approximate, not a guarantee of perfect global story segmentation.
+4. Successful model responses are cached, with one retry per failed batch. Partial results are marked with warnings. Use the Video Library and the same model/prompt/source to retry; completed ASR slices and AI batches can be reused. If the model cannot discover clips, the AI-first pipeline does not generate unrelated heuristic candidates. Source without speech may yield no clips.
+5. Review candidates, preview, adjust timestamps, and accept the ones you want. Click **Finalize accepted clips** to show export settings and optional **Identify speakers**. Back to review returns to candidate selection. Accepted clips remain editable when no speaker/render task is active.
+6. Community-1 reads only accepted time ranges with short context padding and joins them into a temporary audio file with silence between disjoint ranges. It processes this one recording to share labels and remaps results to source timestamps. Labels are anonymous and not guaranteed to be consistent if voice quality is poor. Editing accepted boundaries clears old labels; rerun if desired. No automatic face identification or camera switching.
+7. Render accepted clips or skip optional speaker inference. Progress includes stage, batches/audio time, elapsed, ETA when measurable, and local GPU/RAM telemetry. Ollama reports actual generated-token speed after a batch; while streaming, response-chunk counts are not token counts. A socket read can take up to 120 seconds to time out, and cancellation is checked at safe checkpoints. Actual Windows hardware, CUDA, model inference and long-source performance need target-machine testing.
+
+Earlier sections below are historical. The legacy API still supports v4.0.2 analysis options, but new Studio projects use the AI-first pipeline.
+
+---
+
 # 3.4 — Developer tools
 
 See the README Developer control center section for current instructions. Back up the existing project and copy the ZIP contents into the existing directory; keep `.venv`, `data` and `exports`. No new dependencies are needed. Open Developer, refresh the cache, download a model if missing, save preferences, then preload it if desired. Native model loading may remain busy until the runtime returns; exact percentage and immediate cancellation are not available for that native call. Explicit model downloads support cancellation. The model manager uses the existing Hugging Face cache. The Developer logs show the application and selected library messages, not a full shell. The following sections document earlier releases and are historical.

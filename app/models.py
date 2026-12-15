@@ -51,6 +51,7 @@ class ClipCandidate(BaseModel):
     metrics: dict = Field(default_factory=dict)
 
 class AnalyzeRequest(BaseModel):
+    pipeline: Literal['legacy','ai_first'] = 'legacy'
     url: str = Field(default='', max_length=2048)
     content_type: Literal['auto','podcast','comedy','gaming'] = 'auto'
     max_clips: int = Field(default=10, ge=1, le=25)
@@ -70,6 +71,8 @@ class AnalyzeRequest(BaseModel):
     def durations(self):
         if self.max_duration < self.min_duration:
             raise ValueError('Maximum duration must be at least minimum duration')
+        if self.pipeline == 'ai_first':
+            self.use_whisper=True; self.ai_discovery=True; self.use_semantic=True; self.speaker_diarization=False; self.content_type='auto'
         if self.ai_discovery and self.use_whisper:
             self.analysis_mode = "full"
         return self
@@ -87,7 +90,7 @@ class ClipUpdateRequest(BaseModel):
     hook_text: Optional[str] = Field(default=None, max_length=120)
 
 class BatchStatusRequest(BaseModel):
-    clip_ids: list[str] = Field(max_length=25)
+    clip_ids: list[str] = Field(max_length=10000)
     status: ClipStatus
 
 class RenderSettings(BaseModel):
@@ -108,10 +111,14 @@ class RenderSettings(BaseModel):
     face_tracking: Literal['off','static','dynamic'] = 'static'
 
 class RenderRequest(BaseModel):
-    clip_ids: Optional[list[str]] = Field(default=None, max_length=25)
+    clip_ids: Optional[list[str]] = Field(default=None, max_length=10000)
     settings: RenderSettings = Field(default_factory=RenderSettings)
 
 class VideoJob(BaseModel):
+    pipeline: Literal['legacy','ai_first'] = 'legacy'
+    topics: list[dict] = Field(default_factory=list)
+    ai_category: str = ""
+    ai_failed_batches: int = 0
     job_id: str
     url: str
     video_id: str

@@ -4,19 +4,28 @@
 
 ClipForge analyzes long-form videos, ranks promising moments, lets you approve clips in batches, and renders captioned vertical MP4s. Built with Python, FastAPI, vanilla JavaScript, Faster-Whisper, OpenCV and FFmpeg.
 
-**Version:** 4.0.2 · Windows-first · Local desktop application
+**Version:** 4.1.0 · Windows-first · Local desktop application
 
 ## Features
 
 - Local video import and authorized YouTube source retrieval, with live transfer statistics.
-- Fast shortlisted-window and Full transcription analysis modes; heuristic highlight ranking with optional local Ollama reranking.
+- Transcript-first AI analysis: full timestamped speech recognition, automatic content classification, topic mapping, story discovery and ranking. No heatmap/audio-energy scoring in new Studio projects.
 - Batch clip selection, previews, timestamp editing, titles and hook banners.
 - 9:16 smart crop, blurred background or split-screen layouts; word-level captions, color presets and audio normalization.
 - 720p/1080p exports, individual downloads and batch ZIP export.
 - CUDA Whisper inference where available; verified NVIDIA NVENC, Intel Quick Sync and CPU encoder selection with fallback.
 - Persistent bottom progress dock, stage-specific throughput and ETA where measurable, cancellation and automatic control locking. Video players are preserved across active render polls.
 
-## New in v4.0.2 — RTX speaker processing and optional AI prompts
+## New in v4.1.0 — AI-first architecture and Studio redesign
+
+- New Studio projects always transcribe the entire audio track using installed Faster-Whisper; there is no transcription toggle, Fast mode, manual category, or clip count dropdown. Qwen receives timestamped text, not video frames or audio.
+- Qwen classifies content from representative transcript samples, maps topics in overlapping windows, then discovers standalone stories and ranks candidates. Validated original segment IDs are the only source of clip timestamps. Related overlapping versions may merge; overlapping duplicates are removed. No target clip count. Default duration remains 18–56 seconds (legacy API settings remain supported).
+- Each successful AI response is cached locally in `data/ai-first-cache`; failed requests retry once and successful candidates are retained. Reuse the same source from the Video Library to retry. Smaller batches are used on slow measured classifier inference. AI-first does not silently substitute heuristic results. If all discovery fails, check the logs and local model runtime.
+- Two header strips, a dedicated import card, step-based processing view, topic map, candidate review, finalize action, contextual export settings and compact progress dock with GPU/RAM telemetry. Optional custom prompt is in Advanced options.
+- Speaker identification is optional after acceptance/finalization. Only merged accepted audio ranges plus up to one second of context at each edge are concatenated (one second silence between disjoint ranges), analyzed together, and remapped to source timestamps. This reduces input length and provides a shared label space; label accuracy is model-dependent. Editing accepted boundaries invalidates prior labels. No speaker-driven camera switching yet.
+- Legacy project files/API remain compatible; no SQLite schema migration. Windows CUDA and model installation controls are unchanged. Qwen uses Ollama's GPU allocation; GPU use depends on available VRAM and runtime. AI speeds come from Ollama response statistics; exact token speed is only reported after a batch. Unknown ETA remains unknown. See [the 4.1 guide](docs/USER_GUIDE.md#41--ai-first-studio).
+
+## New in v4.0.2 (historical) — RTX speaker processing and optional AI prompts
 
 - CUDA-first speaker inference with Auto / Require CUDA / CPU settings; actual PyTorch device and GPU name reported. Install, repair and test PyTorch CUDA from Developer.
 - Clip candidates and transcripts are saved before optional speaker analysis; skip it or retry independently without transcription. Review and edit clips while speakers run; rendering and competing jobs wait or can proceed after Skip.
@@ -57,12 +66,12 @@ For an existing installation, back up the project, close the app, and copy the u
 ## Workflow
 
 1. Confirm source rights and import a video or enter an authorized source URL.
-2. In Developer, install a Whisper model and save resource preferences. In Studio, choose analysis mode and requested clip count.
-3. Review and accept the suggested clips; adjust start/end times if needed.
-4. Select an editing preset, layout, captions and resolution. The encoder preference is in Developer.
+2. In Developer, install Faster-Whisper and Qwen2.5 3B / Ollama and save resource preferences. In Studio, choose source quality and start AI analysis.
+3. Review the topic map and accept suggested clips; adjust timestamps as needed, then click Finalize accepted clips.
+4. Optionally identify speakers on accepted clips, then choose editing preset, layout, captions and resolution. Encoder preference is in Developer.
 5. Render and export the approved Shorts. Monitor progress in the bottom dock.
 
-Fast mode saves work by transcribing only shortlisted windows, but may miss quiet or unsampled highlights. Scores are heuristic estimates, not probabilities of virality.
+AI scores are model judgments, not probabilities of virality. Old Fast mode is retained only in the legacy API, not in new Studio projects.
 
 ## Developer control center (3.4)
 
@@ -124,7 +133,7 @@ setup.bat                 Windows dependency setup
 launch.bat                Windows launcher
 publish.py                Optional authorized YouTube publishing CLI
 requirements*.txt         Core and optional dependencies
-TEST_RESULTS.txt          Recorded verification from release 4.0.2
+TEST_RESULTS.txt          Recorded verification from release 4.1.0
 CHANGELOG.md              Version history
 ```
 

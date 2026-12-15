@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.1.0 — AI-first architecture and stage-based Studio
+
+- Mandatory full transcription; remove audio-energy and heatmap analysis from new Studio jobs. Automatic content classification, topic mapping, dynamic AI-only candidates, merging and ranking.
+- Bounded overlapping batches, adaptive initial batch sizing, streaming response handling, per-batch cache and retry; retain successful candidates after partial failure.
+- Contextual import, processing, review and export workspaces, compact resource/progress dock, topic map, optional custom prompt.
+- Optional accepted-range-only speaker identification after review; shared clustering and timestamp remapping, stale-label invalidation.
+- Existing SQLite projects, export pipeline and Developer model manager remain compatible.
+
 ## 4.0.2 — GPU speaker processing and reliability
 
 - GPU-first Pyannote with isolated PyTorch CUDA 12.8 runtime install/repair/test and Auto/Require CUDA/CPU selection.

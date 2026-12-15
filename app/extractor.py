@@ -148,6 +148,7 @@ def download_youtube_video(
     progress_cb: Optional[Callable[[int, str], None]] = None,
     source_resolution: int = 720,
     transfer_cb: Optional[Callable[[dict], None]] = None,
+    *, include_heatmap: bool = True,
 ) -> dict:
     """Import authorized video media and metadata without requesting remote captions.
 
@@ -234,7 +235,7 @@ def download_youtube_video(
     if transfer_cb:
         transfer_cb({**last, "phase": "complete", "speed_bps": None, "eta_seconds": None, "output_bytes": video_path.stat().st_size})
     duration = float(info.get("duration") or 0.0)
-    heatmap = parse_youtube_heatmap(info, duration)
+    heatmap = parse_youtube_heatmap(info, duration) if include_heatmap else []
 
     # Load any downloaded json3 subtitle file
     caption_segments: list[dict] = []

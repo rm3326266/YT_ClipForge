@@ -11,7 +11,7 @@ const state = {
   cancelling: false,
   loadingProject: false,
   devBusy: false,
-  hubMode: "projects", hubProjects: [], hubVideos: [], hubRequest: 0,
+  exportStage: null, hubMode: "projects", hubProjects: [], hubVideos: [], hubRequest: 0,
 };
 
 const els = {
@@ -169,7 +169,31 @@ function locked(){return state.devBusy || !!state.upload || state.starting || st
 function sourceControls(){
   const busy=locked(), job=state.currentJob, speakerActive=speakerBusy(job), clips=job?.clips||[], hasClips=clips.length>0;
   document.body.classList.toggle("job-busy",busy);
-  document.querySelectorAll(".topbar input,.topbar select,.topbar button,.source-settings input,.source-settings select,.source-settings button").forEach(el=>el.disabled=busy||speakerActive);
+  const modern=job?.pipeline==="ai_first", running=busy||speakerActive, review=modern&&hasClips, exporting=review&&(state.exportStage===job.job_id||job.status==="rendering");
+  document.getElementById("importWorkspace").classList.toggle("hidden",running||review);
+  document.querySelector(".editor-sidebar").classList.toggle("hidden",!hasClips||(modern&&!exporting));
+  document.querySelector(".workspace").classList.toggle("with-editor",hasClips&&(!modern||exporting));
+  document.getElementById("reviewActions").classList.toggle("hidden",!review||exporting);
+  document.getElementById("finalizePanel").classList.toggle("hidden",!exporting);
+  document.querySelector(".batch-toolbar").classList.toggle("hidden",exporting);
+  document.getElementById("processingHeading").textContent=job?.message||"Preparing your source";
+  document.getElementById("processingDetail").textContent=modern?"Full transcription → classify → map topics → discover stories → rank":"Preparing and analyzing video";
+  const stepNames=["Prepare source","Transcribe audio","Identify video type","Map topics","Discover clips","Merge & rank"];
+  const stageIndex=job?.progress>=98?5:job?.progress>=88?4:job?.progress>=80?3:job?.progress>=76?2:job?.progress>=52?1:0;
+  const steps=document.getElementById("processingSteps");steps.replaceChildren();if(modern)for(const [i,name] of stepNames.entries()){const span=document.createElement("span");span.className=i===stageIndex?"current-step":i<stageIndex?"complete-step":"";span.textContent=(i<stageIndex?"✓ ":i===stageIndex?"● ":"○ ")+name;steps.append(span);}
+
+  document.getElementById("finalizeClips").disabled=running||!clips.some(c=>c.status==="accepted");
+  document.getElementById("backReview").disabled=running;
+  document.getElementById("finalSpeakers").disabled=running||!clips.some(c=>c.status==="accepted");
+  document.getElementById("finalSpeakerCount").disabled=running;
+  document.getElementById("finalSpeakerNote").textContent=job?.speaker?.error||job?.speaker?.stage||"Optional; skip directly to rendering if speaker labels are not needed.";
+  document.getElementById("emptyState").classList.toggle("hidden",!running||hasClips);
+  document.getElementById("cancelBtn").classList.toggle("hidden",!isBusy()&&!state.upload);
+  document.getElementById("topicPanel").classList.toggle("hidden",!review||!job?.topics?.length);
+  const topicKey=JSON.stringify(job?.topics||[]); const topicRows=document.getElementById("topicRows");
+  if(topicRows.dataset.key!==topicKey){topicRows.dataset.key=topicKey;topicRows.replaceChildren();for(const t of job?.topics||[]){const r=document.createElement("p");r.textContent=`${fmtTime(t.start)} – ${fmtTime(t.end)} · ${t.title}`;topicRows.append(r);}document.getElementById("topicCount").textContent=`(${job?.topics?.length||0})`;}
+
+  document.querySelectorAll(".topbar input,.topbar select,.topbar button,#importWorkspace input,#importWorkspace select,#importWorkspace button").forEach(el=>el.disabled=busy||speakerActive);
   els.analyzeBtn.disabled=busy||speakerActive||!els.urlInput.value.trim()||!document.getElementById("rights").checked;
   document.getElementById("importBtn").disabled=busy||speakerActive||!document.getElementById("rights").checked;
   document.getElementById("whisperModel").disabled=busy||speakerActive||!document.getElementById("whisper").checked;
@@ -183,9 +207,9 @@ function sourceControls(){
   document.getElementById("bundleBtn").disabled=busy||!exported;
   els.openExportsBtn.disabled=busy||!exported;
   for(const el of [els.selectVisibleBtn,els.acceptSelectedBtn,els.ignoreSelectedBtn,els.acceptTopBtn])el.disabled=busy||!hasClips;
-  els.acceptSelectedBtn.disabled=els.ignoreSelectedBtn.disabled=busy||!state.selectedIds.size;
-  els.acceptTopBtn.disabled=busy||!clips.some(c=>c.score>=80&&c.status!=="accepted");
-  document.querySelectorAll("#filterTabs button,#clipsGrid button,#clipsGrid input").forEach(el=>el.disabled=busy);
+  els.acceptSelectedBtn.disabled=els.ignoreSelectedBtn.disabled=busy||(modern&&speakerActive)||!state.selectedIds.size;
+  els.acceptTopBtn.disabled=busy||(modern&&speakerActive)||!clips.some(c=>c.score>=80&&c.status!=="accepted");
+  document.querySelectorAll("#filterTabs button,#clipsGrid button,#clipsGrid input").forEach(el=>el.disabled=busy||(modern&&speakerActive));
   document.querySelectorAll("#clipsGrid a[download]").forEach(el=>{el.tabIndex=busy?-1:0;el.setAttribute("aria-disabled",String(busy));});
   document.getElementById("analysisPrompt").disabled=busy||speakerActive||!document.getElementById("customPromptEnabled").checked;
   document.getElementById("speakerCount").disabled=busy||speakerActive||!document.getElementById("speakerDiarization").checked;
@@ -222,13 +246,13 @@ function updateAnalysisPanel(job) {
   put("analysisPercent",a.percent==null?"Working…":`${a.percent}%`);
   document.getElementById("analysisFill").parentElement.classList.toggle("indeterminate",a.percent==null);
   document.getElementById("analysisFill").style.width=`${a.percent||0}%`;
-  const ai=a.stage==="Local AI semantic review";
-  put("analysisMedia",a.total_seconds==null?"—":ai?`${a.processed_seconds} / ${a.total_seconds} clips`:`${fmtTime(a.processed_seconds||0)} / ${fmtTime(a.total_seconds)}`);
-  put("analysisSpeed",a.speed!=null&&active&&delta<30?(ai?`${a.speed} clips/s`:`${a.speed}x real time`):"—");
+  const ai=a.stage==="Local AI semantic review"; const batch=a.unit==="batches";
+  put("analysisMedia",a.total_seconds==null?"—":batch?`${a.processed_seconds} / ${a.total_seconds} batches`:ai?`${a.processed_seconds} / ${a.total_seconds} clips`:`${fmtTime(a.processed_seconds||0)} / ${fmtTime(a.total_seconds)}`);
+  put("analysisSpeed",(a.speed!=null||a.tokens_per_second!=null||a.last_tokens_per_second!=null)&&active&&delta<30?(batch?(a.tokens_per_second!=null?`${a.tokens_per_second} tokens/s`:a.last_tokens_per_second!=null?`${a.last_tokens_per_second} tokens/s (last batch)`:`${a.speed} batches/s`):ai?`${a.speed} clips/s`:`${a.speed}x real time`):"—");
   put("analysisElapsed",fmtTime((a.stage_elapsed||0)+delta));
   put("analysisTotalElapsed",fmtTime(Math.max(0,(a.finished_at||now)-(a.started_at||now))));
   put("analysisEta",a.eta_seconds!=null&&active&&delta<30?fmtTime(a.eta_seconds):active?(a.percent==null?"Not measurable":"Calculating…"):"—");
-  put("analysisNote",`${job.analysis_mode==="fast"?"Fast mode: speech analysis covers shortlisted windows, not the entire source. ":"Full mode: speech analysis covers the whole source. "}ETA is for the current stage only; model loading and long segments may delay updates.`);
+  put("analysisNote",`${job.analysis_mode==="fast"?"Fast mode: speech analysis covers shortlisted windows, not the entire source. ":"Full mode: speech analysis covers the whole source. "}ETA is for the current stage only; model loading and long segments may delay updates.${batch&&a.stream_chunks?` Receiving response: ${a.stream_chunks} chunks.`:""}`);
 }
 setInterval(()=>{if(!state.upload&&!state.starting&&state.currentJob?.status==="analyzing")updateAnalysisPanel(state.currentJob);},1000);
 function updateBanner(job) {
@@ -257,11 +281,13 @@ function updateBanner(job) {
 
 function getVisibleClips(job) {
   const clips = job?.clips || [];
+  if(job?.pipeline==="ai_first"&&state.exportStage===job.job_id)return clips.filter(c=>c.status==="accepted");
   if (state.filter === "all") return clips;
   return clips.filter((c) => c.status === state.filter);
 }
 
 function renderJob(job, polling = false) {
+  if(state.currentJob?.job_id!==job?.job_id){state.exportStage=job?.pipeline==="ai_first"&&["done","partial","rendering"].includes(job.status)?job.job_id:null;state.filter="all";}
   state.currentJob = job;
   syncTranscript(job);
   if(job){const card=state.hubProjects.find(p=>p.job_id===job.job_id);if(card){Object.assign(card,{status:job.status,progress:job.progress,message:job.message,clip_count:job.clips?.length||0,accepted_count:job.clips?.filter(c=>c.status==="accepted").length||0,exported_count:job.clips?.filter(c=>c.render_status==="done").length||0});if(document.getElementById("projectHub").open)renderHub();}}
@@ -288,7 +314,7 @@ function renderJob(job, polling = false) {
   els.videoTitle.textContent = job.title;
   els.videoChannel.textContent = job.channel || "YouTube";
   els.videoDuration.textContent = fmtTime(job.duration || 0);
-  els.heatmapTag.textContent = job.has_heatmap
+  els.heatmapTag.textContent = job.pipeline==="ai_first" ? `AI-first · ${job.ai_category||"Unclassified"} · ${job.topics?.length||0} topics` : job.has_heatmap
     ? "YouTube Most Replayed Heatmap Active"
     : "Audio Energy + Speech Hook Mode";
 
@@ -668,7 +694,7 @@ els.openExportsBtn.onclick = async () => {
   await api(`/api/jobs/${state.currentJob.job_id}/open-exports`, { method: "POST" });
 };
 
-function analysisOptions(){return {authorized:document.getElementById("rights").checked,content_type:els.contentType.value,max_clips:Number(els.maxClips.value),source_resolution:Number(document.getElementById("sourceResolution").value),analysis_mode:document.getElementById("analysisMode").value,use_whisper:document.getElementById("whisper").checked,whisper_model:document.getElementById("whisperModel").value,use_semantic:document.getElementById("semantic").checked,ai_discovery:document.getElementById("aiDiscovery").checked,speaker_diarization:document.getElementById("speakerDiarization").checked,num_speakers:document.getElementById("speakerCount").value?Number(document.getElementById("speakerCount").value):null,analysis_prompt:document.getElementById("customPromptEnabled").checked?document.getElementById("analysisPrompt").value.trim():""};}
+function analysisOptions(){return {pipeline:"ai_first",authorized:document.getElementById("rights").checked,content_type:"auto",source_resolution:Number(document.getElementById("sourceResolution").value),analysis_mode:document.getElementById("analysisMode").value,use_whisper:document.getElementById("whisper").checked,whisper_model:document.getElementById("whisperModel").value,use_semantic:document.getElementById("semantic").checked,ai_discovery:document.getElementById("aiDiscovery").checked,speaker_diarization:document.getElementById("speakerDiarization").checked,num_speakers:document.getElementById("speakerCount").value?Number(document.getElementById("speakerCount").value):null,analysis_prompt:document.getElementById("customPromptEnabled").checked?document.getElementById("analysisPrompt").value.trim():""};}
 function chooseFile(){
   if(locked()||speakerBusy())return;
   if(!document.getElementById("rights").checked)return alert("Confirm source rights first.");
@@ -772,9 +798,10 @@ hub("hubSearch").oninput=renderHub;hub("hubStatus").onchange=renderHub;hub("hubR
 const tx={jobId:null,offset:0,total:0,limit:50,first:null,last:null,request:0,loaded:false,status:null};
 const te=id=>document.getElementById(id);
 function updateTranscriptControls(){
-  const disabled=locked()||!tx.jobId;
+  const disabled=locked()||!tx.jobId||(state.currentJob?.pipeline==="ai_first"&&speakerBusy());
   te("runSpeakers").disabled=disabled||speakerBusy()||!["ready","done","partial"].includes(state.currentJob?.status);
   te("runSpeakerCount").disabled=te("runSpeakers").disabled;
+  te("runSpeakers").parentElement.classList.toggle("hidden",state.currentJob?.pipeline==="ai_first");
   for(const id of ["transcriptSearch","transcriptSpeaker","transcriptFind","transcriptRefresh","transcriptClear","transcriptTarget"])te(id).disabled=disabled;
   te("transcriptPrev").disabled=disabled||tx.offset===0;
   te("transcriptNext").disabled=disabled||tx.offset+tx.limit>=tx.total;
@@ -796,7 +823,7 @@ function syncTranscript(job){
   const key=JSON.stringify((job?.clips||[]).map(c=>[c.id,c.index]));
   if(target.dataset.key!==key){target.replaceChildren(new Option("Create new clip",""),...(job?.clips||[]).map(c=>new Option(`Edit clip #${c.index}`,c.id)));target.dataset.key=key;if([...target.options].some(o=>o.value===old))target.value=old;}
   const was=tx.status, previousSpeaker=tx.speakerStatus;tx.status=job?.status;tx.speakerStatus=job?.speaker?.status;
-  if(id&&te("transcriptPanel").open&&!busyStatuses.includes(job.status)&&(!tx.loaded||busyStatuses.includes(was)||(previousSpeaker!=="done"&&tx.speakerStatus==="done")))loadTranscript();
+  if(id&&te("transcriptPanel").open&&!busyStatuses.includes(job.status)&&(!tx.loaded||busyStatuses.includes(was)||(previousSpeaker!==tx.speakerStatus&&["done","stale"].includes(tx.speakerStatus))))loadTranscript();
 }
 function updateSelection(){
   te("transcriptSelection").textContent=tx.first===null?"Select start and end from transcript.":`Start: ${fmtTime(tx.first.start)} · End: ${tx.last===null?"not selected":fmtTime(tx.last.end)} · ${tx.last===null?"":(tx.last.end-tx.first.start).toFixed(1)+"s"}`;
@@ -860,6 +887,15 @@ function updateSpeakerPanel(job){
 setInterval(()=>{if(speakerBusy())updateSpeakerPanel(state.currentJob);},1000);
 te("skipSpeaker").onclick=async()=>{if(!speakerBusy())return;try{const j=await api(`/api/jobs/${state.currentJob.job_id}/speakers/skip`,{method:"POST"});renderJob(j,true);startPolling(j.job_id);}catch(e){put("speakerNote",e.message);}};
 te("runSpeakers").onclick=async()=>{if(locked()||speakerBusy())return;try{const j=await api(`/api/jobs/${state.currentJob.job_id}/speakers`,{method:"POST",body:JSON.stringify({num_speakers:te("runSpeakerCount").value?Number(te("runSpeakerCount").value):null})});renderJob(j,true);startPolling(j.job_id);}catch(e){put("transcriptMessage",e.message);}};
+te("newProject").onclick=()=>{if(locked()||speakerBusy())return;state.exportStage=null;state.currentJob=null;state.selectedIds.clear();state.viewExported.clear();renderJob(null);clearPanels();message("READY","Choose a source video to begin.","ready",0);sourceControls();};
+te("finalizeClips").onclick=()=>{if(!locked()&&!speakerBusy()&&state.currentJob?.clips.some(c=>c.status==="accepted")){state.exportStage=state.currentJob.job_id;renderJob(state.currentJob);}};
+te("backReview").onclick=()=>{state.exportStage=null;renderJob(state.currentJob);};
+te("finalSpeakers").onclick=async()=>{if(locked()||speakerBusy())return;state.starting=true;sourceControls();try{const j=await api(`/api/jobs/${state.currentJob.job_id}/speakers`,{method:"POST",body:JSON.stringify({num_speakers:te("finalSpeakerCount").value?Number(te("finalSpeakerCount").value):null})});renderJob(j,true);startPolling(j.job_id);}catch(e){alert(e.message);}finally{state.starting=false;sourceControls();}};
+te("dockLogs").onclick=()=>te("logsToggle").click();
+let resourcePending=false;
+async function resourceSnapshot(){if(resourcePending||(!isBusy()&&!speakerBusy()))return;resourcePending=true;try{const r=await api('/api/resources');const g=r.gpu?.devices?.[0];const ram=r.ram;te('resourceGpu').querySelector('small').textContent=g?`GPU ${g.utilization??'—'}%`:'GPU —';te('resourceGpu').title=g?`${g.name} · ${g.used_mib}/${g.total_mib} MiB VRAM`:'GPU telemetry unavailable';te('resourceRam').querySelector('small').textContent=ram?.available_gib!=null?`RAM ${ram.available_gib} GB free`:'RAM —';}catch{}finally{resourcePending=false;}}
+setInterval(resourceSnapshot,5000);
+setInterval(()=>{const job=state.currentJob;const start=speakerBusy()?job?.speaker?.started_at:job?.analysis?.started_at;te('dockElapsed').querySelector('small').textContent=start?fmtTime(Math.max(0,(speakerBusy()?Date.now()/1000:job?.analysis?.finished_at||Date.now()/1000)-start)):'—';},1000);
 function syncCustomPrompt(){const on=te("customPromptEnabled").checked;te("customPromptField").classList.toggle("hidden",!on);te("resetPrompt").classList.toggle("hidden",!on);sourceControls();}
 try{te("analysisPrompt").value=localStorage.getItem("clipforgeCustomPrompt")||"";te("customPromptEnabled").checked=localStorage.getItem("clipforgeCustomEnabled")==="true";}catch{}
 te("customPromptEnabled").onchange=()=>{try{localStorage.setItem("clipforgeCustomEnabled",String(te("customPromptEnabled").checked));}catch{}syncCustomPrompt();};
