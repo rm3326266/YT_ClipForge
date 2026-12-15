@@ -4,7 +4,7 @@
 
 ClipForge analyzes long-form videos, ranks promising moments, lets you approve clips in batches, and renders captioned vertical MP4s. Built with Python, FastAPI, vanilla JavaScript, Faster-Whisper, OpenCV and FFmpeg.
 
-**Version:** 4.1.0 · Windows-first · Local desktop application
+**Version:** 4.1.1 · Windows-first · Local desktop application
 
 ## Features
 
@@ -15,6 +15,13 @@ ClipForge analyzes long-form videos, ranks promising moments, lets you approve c
 - 720p/1080p exports, individual downloads and batch ZIP export.
 - CUDA Whisper inference where available; verified NVIDIA NVENC, Intel Quick Sync and CPU encoder selection with fallback.
 - Persistent bottom progress dock, stage-specific throughput and ETA where measurable, cancellation and automatic control locking. Video players are preserved across active render polls.
+
+## New in v4.1.1 — Unified dependency setup
+
+- Close ClipForge, then run `setup.bat` once after upgrading. Community-1 uses the same `.venv` as Whisper; no nested speaker environment is created. NVIDIA detection selects CUDA 12.8 PyTorch; `setup.bat --gpu` explicitly requests CUDA and also installs Whisper CUDA packages.
+- Setup verifies installed Torch, torchaudio, pyannote and package consistency. Healthy dependencies are reused. Run `setup.bat --repair-speaker` only if repair is needed (can combine with `--gpu`). Use `launch.bat` for normal startup.
+- Keep existing `data/models` weights; neither setup nor normal launch downloads them. Hugging Face authorization is still required for a first download. The previous `speaker-env` is left intact but is not used by the new runtime.
+- Pyannote still runs in a separate child process, now using the main interpreter. Sharing the environment removes dependency isolation; actual package/DLL compatibility must be verified on Windows.
 
 ## New in v4.1.0 — AI-first architecture and Studio redesign
 
@@ -37,7 +44,7 @@ Existing v4.0.1 users: keep `data`, `exports` and `.venv`, then choose Developer
 
 ## New in v4.0.1 — Developer AI model manager
 
-Install/start/repair Ollama via WinGet, download/refresh Qwen2.5 3B, install an isolated speaker runtime, download Community-1, preload and unload models from Developer. No manual environment variables needed for managed defaults. Community-1 requires one-time Hugging Face access approval and a read token; models and optional dependencies are downloaded on demand. See the user guide for platform limitations.
+Install/start/repair Ollama via WinGet, download/refresh Qwen2.5 3B, install or repair the shared speaker runtime, download Community-1, preload and unload models from Developer. No manual environment variables needed for managed defaults. Community-1 requires one-time Hugging Face access approval and a read token; model weights are downloaded on demand; speaker dependencies are installed by setup.bat. See the user guide for platform limitations.
 
 ## New in v4.0.0 — AI intelligence
 
@@ -47,7 +54,7 @@ Install/start/repair Ollama via WinGet, download/refresh Qwen2.5 3B, install an 
 - Search and filter stored transcript text and speakers; seek the source, select start/end segments, create a new clip or update an existing one.
 - AI discovery requests full Whisper transcription when Whisper is enabled; ordinary Fast mode is unchanged. Search is restricted to stored dialogue, not visual content. Existing SQLite projects remain compatible.
 
-See [AI setup and usage](docs/USER_GUIDE.md#v40-ai-intelligence) for Ollama, optional speaker model setup, and limitations. AI models are not bundled. No mandatory dependencies have changed.
+See [AI setup and usage](docs/USER_GUIDE.md#v40-ai-intelligence) for Ollama, optional speaker model setup, and limitations. AI models are not bundled. Community-1 dependencies are installed by setup.bat from v4.1.1.
 
 ## Quick start (Windows)
 
@@ -61,7 +68,7 @@ Prerequisites: 64-bit Python 3.12 (recommended) or 3.13, FFmpeg and FFprobe on P
 3. Open a new CMD window and confirm `ffmpeg -version` and `ffprobe -version` work.
 4. Run `setup.bat`, then `launch.bat`. Use `launch.bat --web` for browser mode.
 
-For an existing installation, back up the project, close the app, and copy the updated source files over the original directory. Keep `.venv/`, `data/` and `exports/` in place; stored jobs contain absolute paths. Do not move the virtual environment. Run `launch.bat` again.
+For an existing installation, back up the project, close the app, and copy the updated source files over the original directory. Keep `.venv/`, `data/` and `exports/` in place; stored jobs contain absolute paths. Do not move the virtual environment. For the v4.1.1 upgrade, run `setup.bat` once (or `setup.bat --gpu` for explicit CUDA), then `launch.bat` normally.
 
 ## Workflow
 
@@ -133,7 +140,7 @@ setup.bat                 Windows dependency setup
 launch.bat                Windows launcher
 publish.py                Optional authorized YouTube publishing CLI
 requirements*.txt         Core and optional dependencies
-TEST_RESULTS.txt          Recorded verification from release 4.1.0
+TEST_RESULTS.txt          Recorded verification from release 4.1.1
 CHANGELOG.md              Version history
 ```
 

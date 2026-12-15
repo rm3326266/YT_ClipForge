@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.1.1 — Unified Community-1 setup
+- Automatically install and verify Pyannote and matched PyTorch dependencies in the main `.venv` during setup.
+- Reuse healthy dependencies, preserve model weights, ignore old nested runtime markers, and retain explicit repair controls.
+- `setup.bat --gpu` requests CUDA; `--repair-speaker` explicitly reinstalls speaker dependencies. Separate inference subprocess retained.
+
 ## 4.1.0 — AI-first architecture and stage-based Studio
 
 - Mandatory full transcription; remove audio-energy and heatmap analysis from new Studio jobs. Automatic content classification, topic mapping, dynamic AI-only candidates, merging and ranking.

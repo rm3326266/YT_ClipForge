@@ -1,2 +1,2 @@
-# Managed in isolated speaker-env. Torch/torchaudio installed separately.
+# Installed into the main .venv by setup.bat; matched Torch/torchaudio wheels selected separately.
 pyannote.audio==4.2.0

@@ -133,7 +133,7 @@ def _worker(action,name,token=""):
             elif action=='preload':
                 tr.release_models();am.release_ollama();update(stage='Loading Community-1 on selected device');dia.preload()
             elif action in ('install','repair'):
-                dia.release();am.install_speaker(_run_gpu_command,update,repair=action=='repair')
+                dia.release();tr.release_models();am.release_ollama();am.install_speaker(_run_gpu_command,update,repair=action=='repair')
             else:
                 dia.release();am.download_speaker(_run_gpu_command,update,token,force=action=='refresh')
         elif action in ('download','refresh','repair'):

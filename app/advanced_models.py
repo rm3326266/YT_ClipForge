@@ -17,7 +17,18 @@ OPENER=urllib.request.build_opener(urllib.request.ProxyHandler({}))
 def speaker_dir(): return MODELS_DIR/SPEAKER
 
 def speaker_python():
-    return MODELS_DIR/'speaker-env'/('Scripts/python.exe' if os.name=='nt' else 'bin/python')
+    return Path(sys.executable)
+
+def speaker_runtime_marker():
+    # Separate marker: a successful install in the old nested venv is not proof
+    # that the active interpreter has the same dependencies.
+    return MODELS_DIR/'speaker-main-runtime.ok'
+
+def speaker_runtime_ready():
+    try:
+        data=json.loads(speaker_runtime_marker().read_text(encoding='utf-8'))
+        return speaker_python().is_file() and data.get('python')==str(speaker_python()) and data.get('variant') in ('cpu','cuda')
+    except (OSError,ValueError,TypeError,AttributeError): return False
 
 def speaker_ready_path(path):
     p=Path(path)
@@ -26,7 +37,7 @@ def speaker_ready_path(path):
 def speaker_path():
     external=os.getenv('CLIPFORGE_DIARIZATION_MODEL','').strip()
     if external: return external if Path(external).exists() else ''
-    return str(speaker_dir()) if speaker_ready_path(speaker_dir()) and speaker_python().is_file() and (MODELS_DIR/'speaker-runtime.ok').is_file() and (MODELS_DIR/'speaker-weights.ok').is_file() else ''
+    return str(speaker_dir()) if speaker_ready_path(speaker_dir()) and speaker_runtime_ready() and (MODELS_DIR/'speaker-weights.ok').is_file() else ''
 
 def request(endpoint,body=None,timeout=3):
     data=None if body is None else json.dumps(body).encode()
@@ -53,9 +64,9 @@ def ollama_exe():
 
 def inventory():
     tags=ollama_tags(); exe=ollama_exe(); installed=any(x.get('name',x.get('model'))==OLLAMA for x in tags or [])
-    runtime=speaker_python().is_file() and (MODELS_DIR/'speaker-runtime.ok').is_file()
+    runtime=speaker_runtime_ready()
     return [dict(model=OLLAMA,kind='ollama',installed=installed,runtime=tags is not None or bool(exe),online=tags is not None,install_supported=os.name=='nt' and bool(shutil.which('winget')),detail='Local AI discovery / semantic review · '+('service running' if tags is not None else 'service stopped or unavailable')),
-            dict(model=SPEAKER,kind='speaker',installed=bool(speaker_path()),runtime=runtime,install_supported=True,detail='Speaker diarization · isolated Python environment · CUDA capable')]
+            dict(model=SPEAKER,kind='speaker',installed=bool(speaker_path()),runtime=runtime,install_supported=True,detail='Speaker diarization · shared .venv · separate inference process')]
 
 def ensure_ollama(run,update,repair=False):
     exe=ollama_exe(); online=ollama_tags() is not None
@@ -80,27 +91,65 @@ def test_speaker_cuda(run):
     run([str(speaker_python()),'-c','import torch; assert torch.cuda.is_available(), "CUDA unavailable: install CUDA runtime and check NVIDIA driver"; x=torch.ones(32,device="cuda"); assert x.sum().item()==32; torch.cuda.synchronize(); print(torch.__version__, torch.version.cuda, torch.cuda.get_device_name(0))'],180,'Speaker CUDA test')
 
 
+TORCH_VERSION='2.11.0'
+PYANNOTE_VERSION='4.2.0'
+
+
+def speaker_probe(run, cuda, *, full=False):
+    """Check the actual active interpreter, not a marker from another venv."""
+    script=("import torch, torchaudio; "
+        f"assert torch.__version__.split('+')[0]=={TORCH_VERSION!r}, 'Unexpected Torch version'; "
+        f"assert torchaudio.__version__.split('+')[0]=={TORCH_VERSION!r}, 'Unexpected torchaudio version'; "
+        + ("assert torch.version.cuda and torch.version.cuda.startswith('12.8'), 'CUDA 12.8 build required'; " if cuda else "assert torch.version.cuda is None, 'CPU build required'; "))
+    if full:
+        script+=("from importlib.metadata import version; "
+            f"assert version('pyannote.audio')=={PYANNOTE_VERSION!r}, 'Unexpected pyannote version'; "
+            "from pyannote.audio import Pipeline; ")
+    script+="print('Speaker runtime verified:', torch.__version__)"
+    try:
+        run([str(speaker_python()),'-c',script],180,'Speaker runtime check')
+        if full: run([str(speaker_python()),'-m','pip','check'],120,'Speaker dependency check')
+        return True
+    except (RuntimeError,TimeoutError,subprocess.SubprocessError): return False
+
+
 def install_speaker(run,update,repair=False,cuda=None):
     from app.config import has_nvidia_gpu
     MODELS_DIR.mkdir(parents=True,exist_ok=True)
-    marker=MODELS_DIR/'speaker-runtime.ok'
-    if cuda is None: cuda=has_nvidia_gpu()
-    if not repair and marker.is_file() and speaker_python().is_file() and marker.read_text(encoding='utf-8')==('cuda' if cuda else 'cpu'): return
-    marker.unlink(missing_ok=True)
-    if not speaker_python().is_file():
-        update(stage='Creating isolated speaker-model environment')
-        run([sys.executable,'-m','venv',str(MODELS_DIR/'speaker-env')],300,'Speaker setup')
-    update(stage='Installing isolated PyTorch '+('CUDA 12.8' if cuda else 'CPU')+' runtime (see live logs)')
-    py=str(speaker_python()); variant='cu128' if cuda else 'cpu'
-    cmd=[py,'-m','pip','install','--disable-pip-version-check','--force-reinstall','--no-cache-dir']
-    run(cmd+['--index-url','https://download.pytorch.org/whl/'+variant,'torch==2.11.0','torchaudio==2.11.0'],3600,'Speaker PyTorch '+variant)
-    # Constrain the wheel versions to avoid replacing the selected CUDA build.
-    constraints=MODELS_DIR/'speaker-constraints.txt'; constraints.write_text('torch==2.11.0\ntorchaudio==2.11.0\n',encoding='utf-8')
-    run([py,'-m','pip','install','--disable-pip-version-check','--upgrade','-c',str(constraints),'-r',str(BASE_DIR/'requirements-diarization.txt')],1800,'Speaker dependencies')
-    run([py,'-m','pip','check'],120,'Speaker dependencies')
-    run([py,'-c','from pyannote.audio import Pipeline; print("pyannote import OK")'],180,'Speaker runtime test')
+    marker=speaker_runtime_marker()
+    if cuda is None:
+        # Keep a verified CUDA build if nvidia-smi is temporarily unavailable.
+        cuda=has_nvidia_gpu() or (speaker_runtime_ready() and json.loads(marker.read_text(encoding='utf-8')).get('variant')=='cuda')
+    variant='cu128' if cuda else 'cpu'
+    py=str(speaker_python())
+    update(stage='Checking Community-1 dependencies in active .venv')
+    healthy=speaker_probe(run,cuda,full=True)
+    if not repair and healthy:
+        update(stage='Community-1 dependencies already installed; reusing .venv')
+    else:
+        marker.unlink(missing_ok=True)
+        torch_ok=speaker_probe(run,cuda)
+        if repair or not torch_ok:
+            update(stage='Installing PyTorch '+('CUDA 12.8' if cuda else 'CPU')+' in .venv')
+            # Only replace Torch when its build/version is wrong or explicit repair requested.
+            run([py,'-m','pip','install','--disable-pip-version-check','--force-reinstall',
+                 '--index-url','https://download.pytorch.org/whl/'+variant,
+                 'torch=='+TORCH_VERSION,'torchaudio=='+TORCH_VERSION],3600,'Speaker PyTorch '+variant)
+        constraints=MODELS_DIR/'speaker-constraints.txt'
+        constraints.write_text('torch=='+TORCH_VERSION+'\ntorchaudio=='+TORCH_VERSION+'\n',encoding='utf-8')
+        update(stage='Installing Community-1 dependencies in .venv')
+        # Resolve the application and speaker requirements together; do not upgrade
+        # already-satisfied application packages unnecessarily.
+        run([py,'-m','pip','install','--disable-pip-version-check','-c',str(constraints),
+             '-r',str(BASE_DIR/'requirements.txt'),'-r',str(BASE_DIR/'requirements-diarization.txt')],1800,'Speaker dependencies')
+        if repair:
+            run([py,'-m','pip','install','--disable-pip-version-check','--force-reinstall','--no-deps',
+                 'pyannote.audio=='+PYANNOTE_VERSION],1800,'Speaker package repair')
+        if not speaker_probe(run,cuda,full=True):
+            raise RuntimeError('Community-1 dependencies could not be verified in .venv; close ClipForge and run setup.bat --repair-speaker.')
+    marker.write_text(json.dumps({'python':py,'variant':'cuda' if cuda else 'cpu'}),encoding='utf-8')
     if cuda: test_speaker_cuda(run)
-    marker.write_text('cuda' if cuda else 'cpu',encoding='utf-8')
+
 
 def download_speaker(run,update,token='',force=False):
     MODELS_DIR.mkdir(parents=True,exist_ok=True)

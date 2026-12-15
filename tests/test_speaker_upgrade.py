@@ -12,13 +12,13 @@ from app.editor import RenderCancelled
 CAPS=[{'start':0,'end':10,'text':'First idea'},{'start':10,'end':24,'text':'Complete story'}]
 
 class SpeakerUpgrade(unittest.TestCase):
-    def test_cuda_install_uses_isolated_pytorch_and_probe(self):
-        with tempfile.TemporaryDirectory() as d,patch.object(am,'MODELS_DIR',Path(d)):
+    def test_cuda_install_uses_shared_pytorch_and_probe(self):
+        with tempfile.TemporaryDirectory() as d,patch.object(am,'MODELS_DIR',Path(d)),patch.object(am,'speaker_probe',side_effect=[False,False,True]):
             run=Mock();am.install_speaker(run,Mock(),cuda=True)
             commands=[x.args[0] for x in run.call_args_list]
             self.assertTrue(any('https://download.pytorch.org/whl/cu128' in c for c in commands))
             self.assertTrue(all(c[0]==str(am.speaker_python()) for c in commands[1:]))
-            self.assertIn('torch.cuda.is_available()',commands[-1][-1]);self.assertEqual((Path(d)/'speaker-runtime.ok').read_text(),'cuda')
+            self.assertIn('torch.cuda.is_available()',commands[-1][-1]);self.assertEqual(json.loads(am.speaker_runtime_marker().read_text())['variant'],'cuda')
     def test_auto_device_uses_cuda_and_forced_mode_fails(self):
         import types,sys
         torch=Mock();torch.cuda.is_available.return_value=True;torch.cuda.get_device_name.return_value='RTX 3050';torch.device.side_effect=lambda x:x

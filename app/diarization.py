@@ -32,7 +32,7 @@ def label_segments(captions,turns):
     return result
 
 
-# The isolated process owns PyTorch and can be killed even during native inference.
+# The separate process owns PyTorch (from the main .venv) and can be killed even during native inference.
 _LOCK=threading.RLock()
 _PROCESS=None
 _TEMP=None

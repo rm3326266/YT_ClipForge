@@ -1,9 +1,9 @@
-YT ClipForge 4.1.0 verification
+YT ClipForge v4.1.1 verification
+Linux regression environment; Windows setup, real PyTorch CUDA inference, and model download not executed. Shared-environment installation commands are covered by mock-based tests.
 
-Full suite (Linux, Python 3.13, Chromium and real FFmpeg; model inference mocked in integration tests):
 test_model_controls_and_token (test_advanced_model_ui.AdvancedModelUI.test_model_controls_and_token) ... ok
 test_download_token_only_in_environment (test_advanced_models.AdvancedModelsTests.test_download_token_only_in_environment) ... ok
-test_install_isolated_environment (test_advanced_models.AdvancedModelsTests.test_install_isolated_environment) ... ok
+test_install_shared_environment (test_advanced_models.AdvancedModelsTests.test_install_shared_environment) ... ok
 test_ollama_download_and_preload (test_advanced_models.AdvancedModelsTests.test_ollama_download_and_preload) ... ok
 test_persistent_configuration (test_advanced_models.AdvancedModelsTests.test_persistent_configuration) ... ok
 test_release_all (test_advanced_models.AdvancedModelsTests.test_release_all) ... ok
@@ -56,10 +56,19 @@ test_invalid_requests (test_reliability.ReliabilityTests.test_invalid_requests) 
 test_local_import (test_reliability.ReliabilityTests.test_local_import) ... ok
 test_no_forced_high_score_and_no_large_overlap (test_reliability.ReliabilityTests.test_no_forced_high_score_and_no_large_overlap) ... ok
 test_render_total_failure (test_reliability.ReliabilityTests.test_render_total_failure) ... ok
+test_batch_uses_main_venv (test_shared_speaker_setup.SharedSpeakerSetup.test_batch_uses_main_venv) ... ok
+test_existing_torch_only_installs_missing_speaker_deps (test_shared_speaker_setup.SharedSpeakerSetup.test_existing_torch_only_installs_missing_speaker_deps) ... ok
+test_explicit_repair_reinstalls (test_shared_speaker_setup.SharedSpeakerSetup.test_explicit_repair_reinstalls) ... ok
+test_failed_validation_does_not_mark_ready (test_shared_speaker_setup.SharedSpeakerSetup.test_failed_validation_does_not_mark_ready) ... ok
+test_fresh_install_and_repeat (test_shared_speaker_setup.SharedSpeakerSetup.test_fresh_install_and_repeat) ... ok
+test_legacy_marker_not_trusted_weights_preserved (test_shared_speaker_setup.SharedSpeakerSetup.test_legacy_marker_not_trusted_weights_preserved) ... ok
+test_setup_routes_to_same_installer (test_shared_speaker_setup.SharedSpeakerSetup.test_setup_routes_to_same_installer) ... Community-1 dependencies ready. Existing model weights are unchanged.
+Community-1 setup failed: failed
+ok
 test_auto_device_uses_cuda_and_forced_mode_fails (test_speaker_upgrade.SpeakerUpgrade.test_auto_device_uses_cuda_and_forced_mode_fails) ... CUDA unavailable; CPU fallback: CUDA-enabled PyTorch or NVIDIA driver unavailable
 ok
 test_cache_hit_and_speaker_count_invalidation (test_speaker_upgrade.SpeakerUpgrade.test_cache_hit_and_speaker_count_invalidation) ... ok
-test_cuda_install_uses_isolated_pytorch_and_probe (test_speaker_upgrade.SpeakerUpgrade.test_cuda_install_uses_isolated_pytorch_and_probe) ... ok
+test_cuda_install_uses_shared_pytorch_and_probe (test_speaker_upgrade.SpeakerUpgrade.test_cuda_install_uses_shared_pytorch_and_probe) ... ok
 test_default_prompt_applies_to_blank (test_speaker_upgrade.SpeakerUpgrade.test_default_prompt_applies_to_blank) ... ok
 test_no_progress_timeout (test_speaker_upgrade.SpeakerUpgrade.test_no_progress_timeout) ... ok
 test_progress_published_before_worker_and_skip_preserves_transcript (test_speaker_upgrade.SpeakerUpgrade.test_progress_published_before_worker_and_skip_preserves_transcript) ... ok
@@ -78,21 +87,6 @@ test_restart_recovery_and_no_new_json (test_workspace.WorkspaceTests.test_restar
 test_reuse_creates_independent_project_without_transfer (test_workspace.WorkspaceTests.test_reuse_creates_independent_project_without_transfer) ... ok
 
 ----------------------------------------------------------------------
-Ran 74 tests in 71.042s
+Ran 81 tests in 68.100s
 
 OK
-
-Final targeted AI-first suite after cache/telemetry adjustments:
-test_ai_only_worker_and_transcript_persisted (test_ai_first.AIFirstTests.test_ai_only_worker_and_transcript_persisted) ... ok
-test_failed_batches_keep_successful_candidates (test_ai_first.AIFirstTests.test_failed_batches_keep_successful_candidates) ... ok
-test_mandatory_full_transcription_and_no_auto_speakers (test_ai_first.AIFirstTests.test_mandatory_full_transcription_and_no_auto_speakers) ... ok
-test_no_fixed_candidate_limit_and_cached_batches (test_ai_first.AIFirstTests.test_no_fixed_candidate_limit_and_cached_batches) ... ok
-test_selected_audio_remapping_and_cache (test_ai_first.AIFirstTests.test_selected_audio_remapping_and_cache) ... ok
-test_stage_based_workspace (test_ai_first.AIFirstUI.test_stage_based_workspace) ... ok
-
-----------------------------------------------------------------------
-Ran 6 tests in 3.945s
-
-OK
-
-Not tested: physical RTX/Windows, live Ollama or Pyannote inference, fresh model downloads, live YouTube downloads, real long-video quality/performance.
