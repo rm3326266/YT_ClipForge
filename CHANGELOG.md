@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.0.0 — AI intelligence
+
+- Optional local transcript-driven Ollama candidate discovery and custom analysis prompts.
+- Optional CPU speaker diarization via locally installed pyannote Community-1, isolated in a cancellable subprocess.
+- Persistent transcript search, speaker filtering, source seeking and transcript-range clip creation/editing.
+- Compatible with v3.5 SQLite storage and existing JSON migrations; no schema migration needed.
+- No paid AI service required; optional model inference needs local model installation.
+
 ## 3.5.0 — Persistent project workspace
 - SQLite persistence with automatic non-destructive legacy migration and interrupted-job recovery.
 - Searchable project dashboard with status filters, progress, clip counts, and rename/open actions.

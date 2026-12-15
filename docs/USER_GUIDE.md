@@ -129,6 +129,39 @@ $env:CLIPFORGE_OLLAMA_MODEL = 'qwen2.5:3b'
 
 The app sends candidate excerpts to the local server at 127.0.0.1:11434. No cloud API key is needed. If unavailable it falls back to heuristic scoring and shows a warning. It reranks candidate excerpts; it does not scan the entire video with a multimodal model or guarantee accurate titles. Review all AI metadata. The model must be installed separately and the local Ollama integration has not been tested against a live model in this environment.
 
+## v4.0 AI intelligence
+
+### Discovery and custom prompts
+
+Install and start Ollama, then pull a suitable small model (for example `ollama pull qwen2.5:3b`). In PowerShell, set `$env:CLIPFORGE_OLLAMA_MODEL = 'qwen2.5:3b'` and run `.\launch.bat`. Select **AI candidate discovery** to discover new ranges; **Local AI if configured** enables semantic reranking. The prompt field applies to either enabled AI mode. For example, enter `Prefer self-contained explanations of technology, avoid introductory chatter`. Discovery uses overlapping transcript windows, requests segment IDs rather than arbitrary timestamps, and rejects invalid or overly overlapping candidates. Both modes are optional; failed requests fall back to existing candidates. One Ollama request can take up to 90 seconds before a cancellation checkpoint. AI discovery requires more time than Fast mode. Scores remain estimates rather than predictions of actual view counts.
+
+### Speaker diarization (optional)
+
+The default application works without this feature. For speakers, install the optional dependencies in your existing Python 3.12 virtual environment (back up the environment first):
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-diarization.txt
+```
+
+Follow the official [Community-1 local/offline setup](https://huggingface.co/pyannote/speaker-diarization-community-1) to accept the model terms and obtain the complete local model folder, including weights. Then:
+
+```powershell
+$env:CLIPFORGE_DIARIZATION_MODEL = 'C:\Models\pyannote-speaker-diarization-community-1'
+.\launch.bat
+```
+
+Check **Identify speakers** before importing or reanalyzing a video. Full transcription provides the most complete labels. CPU inference runs in a separate cancellable Python subprocess; model weights are not included. The workflow extracts audio locally and labels transcript words by overlap with anonymous speaker turns. No voice identity lookup or automatic active-speaker crop is performed. Speaker labels are estimates, particularly for overlapping voices, music and poor audio. Long recordings may require significant RAM/time. If setup fails, the existing unlabeled transcript remains available and the job reports a warning. Optional pyannote/PyTorch installation and real inference were not tested in this release environment; check the official dependency compatibility before installing. The worker disables Hugging Face hub access and pyannote telemetry during inference.
+
+### Search and transcript editing
+
+1. Open a saved project and expand **Transcript Editor & Video Search**.
+2. Enter spoken words or filter by an available speaker. Use Previous/Next for longer transcripts.
+3. Seek to a result to preview the original video. Set a start segment and an end segment (can span search pages). The selected continuous interval includes any intervening speech, even when a speaker filter is active.
+4. Choose Create new clip or Edit clip #N and save. The 1–180 second limit and maximum 25 clips per project still apply. Review and accept a new clip before rendering. Existing clip edits invalidate outdated exports when boundaries change.
+5. Fast mode may store only selected windows; reanalyze a cached video using Full mode for broader search. Visual scene search and disjoint multi-segment editing are planned for later releases.
+
+Existing v3.5 databases and transcript rows remain readable; speaker fields are optional. Back up `data`, `exports` and `.venv` before replacing source files. The transcript panel also works for old projects with saved transcripts without configuring AI.
+
 ## Optional publishing and metrics (CLI)
 
 Install `requirements-publish.txt` into the same venv. Enable YouTube Data API v3 in your own Google Cloud project, configure consent, create a Desktop OAuth client, and save its credentials privately as `client_secrets.json` (never commit or share it). See https://developers.google.com/youtube/data/guides/uploading_a_video and https://developers.google.com/youtube/data/reference/rest/v3/videos/insert. Use only your own channel and authorized content. Close the app before running the CLI to avoid concurrent project writes. In 3.5, find job and clip IDs via the local `/api/jobs` endpoint or export metadata. Legacy JSON files are no longer updated.

@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>YT ClipForge 3.5.0 — Viral Shorts Studio</title>
-  <link rel="stylesheet" href="/static/styles.css?v=350" />
+  <title>YT ClipForge 4.0.0 — Viral Shorts Studio</title>
+  <link rel="stylesheet" href="/static/styles.css?v=400" />
 </head>
 <body>
   <nav class="studio-nav" aria-label="Workspace navigation"><div><button id="studioTab" class="btn ghost sm nav-active">Studio</button><button id="developerTab" class="btn ghost sm">Developer</button></div><span id="resourceSummary">Local processing</span><button id="logsToggle" class="btn ghost sm" aria-expanded="false">Live logs ▴</button></nav>
@@ -13,7 +13,7 @@
       <div class="logo">CF</div>
       <div>
         <h1>YT ClipForge</h1>
-        <p class="subtitle">SHORTS STUDIO <span class="version">3.5.0</span></p>
+        <p class="subtitle">SHORTS STUDIO <span class="version">4.0.0</span></p>
       </div>
     </div>
 
@@ -46,7 +46,7 @@
     </div>
   </header>
 
-  <section class="source-settings" aria-label="Source and analysis settings"><label>Source quality <select id="sourceResolution" title="Maximum YouTube source resolution; independent of export resolution"><option value="480">480p · data saver</option><option value="720" selected>720p · balanced</option><option value="1080">1080p · detail</option></select></label><label><input id="rights" type="checkbox" /> I own or have permission to edit this source</label><label>Analysis <select id="analysisMode" title="Fast transcribes shortlisted windows; Full transcribes the entire source"><option value="fast" selected>Fast · shortlist</option><option value="full">Full · entire video</option></select></label><label><input id="whisper" type="checkbox" checked /> Whisper transcription</label><select class="hidden" id="whisperModel" aria-label="Whisper model"><option>tiny</option><option>base</option><option selected>small</option><option>medium</option></select><label><input id="semantic" type="checkbox" /> Local AI if configured</label></section>  <section id="dropZone" class="drop-zone" tabindex="0" role="button" aria-label="Choose or drop a local video">Drop an authorized video here or <strong>choose a file</strong> · MP4, MOV, MKV, WebM, AVI, M4V · up to 8 GiB · no internet download needed</section>
+  <section class="source-settings" aria-label="Source and analysis settings"><label>Source quality <select id="sourceResolution" title="Maximum YouTube source resolution; independent of export resolution"><option value="480">480p · data saver</option><option value="720" selected>720p · balanced</option><option value="1080">1080p · detail</option></select></label><label><input id="rights" type="checkbox" /> I own or have permission to edit this source</label><label>Analysis <select id="analysisMode" title="Fast transcribes shortlisted windows; Full transcribes the entire source"><option value="fast" selected>Fast · shortlist</option><option value="full">Full · entire video</option></select></label><label><input id="whisper" type="checkbox" checked /> Whisper transcription</label><select class="hidden" id="whisperModel" aria-label="Whisper model"><option>tiny</option><option>base</option><option selected>small</option><option>medium</option></select><label><input id="semantic" type="checkbox" /> Local AI if configured</label><label><input id="aiDiscovery" type="checkbox" /> AI candidate discovery (full transcript)</label><label><input id="speakerDiarization" type="checkbox" /> Identify speakers (optional local model)</label><label class="prompt-field">AI prompt <input id="analysisPrompt" type="text" maxlength="1000" placeholder="Find insightful, funny or topic-specific moments…" /></label><span id="aiConfigHint" class="hub-detail"></span></section>  <section id="dropZone" class="drop-zone" tabindex="0" role="button" aria-label="Choose or drop a local video">Drop an authorized video here or <strong>choose a file</strong> · MP4, MOV, MKV, WebM, AVI, M4V · up to 8 GiB · no internet download needed</section>
 
   <main class="workspace">
     <section class="clips-pane">
@@ -61,6 +61,17 @@
         </div>
         <p id="hubMessage" class="panel-sub" role="status">Open a saved project or reuse a cached source.</p>
         <div id="hubItems" class="hub-grid"></div>
+      </details>
+      <details id="transcriptPanel" class="panel project-hub hidden">
+        <summary>Transcript Editor &amp; Video Search</summary>
+        <p id="transcriptHint" class="hub-detail">Search dialogue, filter speakers or select a range of transcript segments to create a clip.</p>
+        <div class="hub-toolbar"><input id="transcriptSearch" type="search" maxlength="200" placeholder="Search spoken words…" aria-label="Search transcript" /><select id="transcriptSpeaker" aria-label="Filter by speaker"><option value="">All speakers</option></select><button id="transcriptFind" type="button" class="btn ghost sm">Search</button><button id="transcriptRefresh" type="button" class="btn ghost sm">Refresh</button></div>
+        <div class="hub-toolbar"><button id="transcriptPrev" class="btn ghost sm">Previous</button><span id="transcriptPage"></span><button id="transcriptNext" class="btn ghost sm">Next</button></div>
+        <video id="transcriptVideo" class="transcript-video" controls preload="none"></video>
+        <div id="transcriptRows" class="transcript-rows"></div>
+        <div class="hub-toolbar"><span id="transcriptSelection">Select start and end from transcript.</span><button id="transcriptClear" class="btn ghost sm">Clear</button></div>
+        <div class="hub-toolbar"><select id="transcriptTarget" aria-label="Clip to edit"><option value="">Create new clip</option></select><button id="transcriptSave" class="btn success sm">Save selection</button></div>
+        <p id="transcriptMessage" role="status" class="hub-detail"></p>
       </details>
       <div id="emptyState" class="empty-state">
         <div class="empty-card">
@@ -249,7 +260,7 @@
       <div class="transfer-grid render-grid"><div><small>Batch</small><strong id="renderCount">—</strong></div><div><small>Encoder</small><strong id="renderEncoder">—</strong></div><div><small>Encoding speed</small><strong id="renderSpeed">—</strong></div><div><small>Current clip ETA</small><strong id="renderEta">—</strong></div></div>
     </div>
   </footer>
-  <script src="/static/app.js?v=350"></script>
-  <script src="/static/developer.js?v=350"></script>
+  <script src="/static/app.js?v=400"></script>
+  <script src="/static/developer.js?v=400"></script>
 </body>
 </html>

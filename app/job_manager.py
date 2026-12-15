@@ -12,6 +12,8 @@ from app.transcriber import is_whisper_available, transcribe_clip_range, transcr
 from app.dev_settings import settings as developer_settings, log
 from app import model_manager
 from app.database import Store
+from app.intelligence import discover, merge_candidates, segments_for, clip_from_range
+from app.diarization import diarize, label_segments
 
 _JOBS_LOCK = threading.RLock()
 _JOBS: dict[str, VideoJob] = {}
@@ -88,7 +90,7 @@ def _warning(job_id,msg):
 def create_analysis_job(req: AnalyzeRequest, local_path=None, local_title=None):
     if not req.authorized: raise ValueError('Confirm you own the video or have permission to edit it.')
     jid=uuid.uuid4().hex[:12]
-    job=VideoJob(job_id=jid,url=req.url,video_id='',title=local_title or 'Fetching video...',content_type=req.content_type,status='analyzing' if local_path else 'downloading',progress=3,message='Preparing source...',use_whisper=req.use_whisper,whisper_model=req.whisper_model,authorized=req.authorized,analysis_mode=req.analysis_mode,source_resolution=None if local_path else req.source_resolution,transfer={"phase":"local" if local_path else "preparing"})
+    job=VideoJob(job_id=jid,url=req.url,video_id='',title=local_title or 'Fetching video...',content_type=req.content_type,status='analyzing' if local_path else 'downloading',progress=3,message='Preparing source...',use_whisper=req.use_whisper,whisper_model=req.whisper_model,authorized=req.authorized,analysis_mode=req.analysis_mode,ai_discovery=req.ai_discovery,analysis_prompt=req.analysis_prompt,speaker_diarization=req.speaker_diarization,source_resolution=None if local_path else req.source_resolution,transfer={"phase":"local" if local_path else "preparing"})
     with _JOBS_LOCK:
         ensure_idle(); _JOBS[jid]=job; _CANCEL[jid]=threading.Event(); _save_job(job)
         log("Job",f"Started analysis {jid}")
@@ -143,7 +145,8 @@ def _run_analysis_worker(jid,req,local_path=None,local_title=None):
         analysis('Scanning audio energy',0,duration,'CPU · FFmpeg',52,56)
         energy=compute_audio_energy_curve(path,duration,progress=lambda d,t:analysis('Scanning audio energy',d,t,'CPU · FFmpeg',52,56),check_cancel=lambda:_check_cancel(jid))
         _check_cancel(jid); captions=info['captions']; profile=infer_profile(info['title'],captions) if req.content_type=='auto' else req.content_type
-        model=os.getenv('CLIPFORGE_OLLAMA_MODEL','').strip() if req.use_semantic else ''
+        model=os.getenv('CLIPFORGE_OLLAMA_MODEL','').strip() if (req.use_semantic or req.ai_discovery) else ''
+        if req.ai_discovery and not model: _warning(jid,'AI discovery requires a configured local Ollama model; using heuristic candidates.')
         shortlist=None; ranges=[]
         if req.use_whisper:
             if not is_whisper_available(): _warning(jid,'Whisper is not installed; using available source captions or energy only.')
@@ -168,6 +171,15 @@ def _run_analysis_worker(jid,req,local_path=None,local_title=None):
         profile=infer_profile(info['title'],captions) if req.content_type=='auto' else req.content_type
         analysis('Ranking candidate clips',device='CPU',low=82,high=85)
         _update_job(jid,content_type=profile)
+        if req.speaker_diarization and captions:
+            try:
+                analysis('Identifying speakers',device='CPU · pyannote',low=83,high=85)
+                release_models()
+                turns=diarize(path,duration,lambda:_check_cancel(jid))
+                captions=label_segments(captions,turns)
+            except RenderCancelled: raise
+            except Exception as e: _warning(jid,'Speaker diarization unavailable: '+str(e))
+        elif req.speaker_diarization: _warning(jid,'No transcript available to label speakers.')
         store().save_transcript(jid,captions)
         if shortlist is not None:
             from app.models import WordTiming
@@ -182,12 +194,21 @@ def _run_analysis_worker(jid,req,local_path=None,local_title=None):
             clips=sorted(shortlist,key=lambda c:c.score,reverse=True)
         else:
             clips=generate_candidate_clips(duration,info['title'],info['heatmap'],energy,captions,profile,min(25,req.max_clips*2) if model else req.max_clips,req.min_duration,req.max_duration)
-        if model:
+        if model and req.use_semantic:
             try:
-                analysis('Local AI semantic review',device='Ollama (device managed by Ollama)',low=86,high=98)
-                clips=rerank(clips,captions,model,lambda:_check_cancel(jid),progress=lambda d,t:analysis('Local AI semantic review',d,t,'Ollama (device managed by Ollama)',86,98))
+                analysis('Local AI semantic review',device='Ollama (device managed by Ollama)',low=86,high=92)
+                clips=rerank(clips,captions,model,lambda:_check_cancel(jid),progress=lambda d,t:analysis('Local AI semantic review',d,t,'Ollama (device managed by Ollama)',86,92),custom_prompt=req.analysis_prompt)
             except RenderCancelled: raise
             except Exception as e: _warning(jid,'Semantic AI unavailable; using heuristic ranking: '+str(e))
+        if model and req.ai_discovery:
+            try:
+                if not captions: raise ValueError('No transcript available')
+                analysis('AI transcript discovery',device='Ollama (device managed by Ollama)',low=92,high=98)
+                ai=discover(captions,duration,info['title'],model,req.analysis_prompt,req.min_duration,req.max_duration,check_cancel=lambda:_check_cancel(jid),progress=lambda d,t:analysis('AI transcript discovery',d,t,'Ollama (device managed by Ollama)',92,98))
+                if ai: clips=merge_candidates(clips,ai,req.max_clips)
+                else: _warning(jid,'AI discovery returned no valid additional candidates.')
+            except RenderCancelled: raise
+            except Exception as e: _warning(jid,'AI discovery unavailable; retained existing candidates: '+str(e))
         clips=clips[:req.max_clips]
         for rank,c in enumerate(clips,1): c.index=rank; c.preview_url=f'/api/jobs/{jid}/video#t={c.start},{c.end}'
         _check_cancel(jid)

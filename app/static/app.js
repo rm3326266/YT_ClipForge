@@ -78,6 +78,7 @@ async function initSystem() {
   try {
     const sys = await api("/api/system");
     state.system = sys;
+    document.getElementById("aiConfigHint").textContent = `Ollama: ${sys.semantic_model || "not configured"} · Speaker model: ${sys.diarization_configured ? "configured" : "not configured"}`;
     const encoders=sys.encoders || {};
     const available=Object.entries(encoders).filter(([,v])=>v.ok).sort((a,b)=>b[1].speed-a[1].speed);
     const names={libx264:"CPU",h264_qsv:"Intel QSV",h264_nvenc:"NVIDIA NVENC"};
@@ -186,6 +187,7 @@ function sourceControls(){
   document.querySelectorAll("#filterTabs button,#clipsGrid button,#clipsGrid input").forEach(el=>el.disabled=busy);
   document.querySelectorAll("#clipsGrid a[download]").forEach(el=>{el.tabIndex=busy?-1:0;el.setAttribute("aria-disabled",String(busy));});
   updateHubControls();
+  updateTranscriptControls();
   if(window.updateDeveloperControls)window.updateDeveloperControls();
   document.getElementById("cancelBtn").disabled=state.cancelling||job?.status==="cancelling"||(!state.upload&&!isBusy());
 }
@@ -256,6 +258,7 @@ function getVisibleClips(job) {
 
 function renderJob(job, polling = false) {
   state.currentJob = job;
+  syncTranscript(job);
   if(job){const card=state.hubProjects.find(p=>p.job_id===job.job_id);if(card){Object.assign(card,{status:job.status,progress:job.progress,message:job.message,clip_count:job.clips?.length||0,accepted_count:job.clips?.filter(c=>c.status==="accepted").length||0,exported_count:job.clips?.filter(c=>c.render_status==="done").length||0});if(document.getElementById("projectHub").open)renderHub();}}
   updateBanner(job);
 
@@ -659,7 +662,7 @@ els.openExportsBtn.onclick = async () => {
   await api(`/api/jobs/${state.currentJob.job_id}/open-exports`, { method: "POST" });
 };
 
-function analysisOptions(){return {authorized:document.getElementById("rights").checked,content_type:els.contentType.value,max_clips:Number(els.maxClips.value),source_resolution:Number(document.getElementById("sourceResolution").value),analysis_mode:document.getElementById("analysisMode").value,use_whisper:document.getElementById("whisper").checked,whisper_model:document.getElementById("whisperModel").value,use_semantic:document.getElementById("semantic").checked};}
+function analysisOptions(){return {authorized:document.getElementById("rights").checked,content_type:els.contentType.value,max_clips:Number(els.maxClips.value),source_resolution:Number(document.getElementById("sourceResolution").value),analysis_mode:document.getElementById("analysisMode").value,use_whisper:document.getElementById("whisper").checked,whisper_model:document.getElementById("whisperModel").value,use_semantic:document.getElementById("semantic").checked,ai_discovery:document.getElementById("aiDiscovery").checked,speaker_diarization:document.getElementById("speakerDiarization").checked,analysis_prompt:document.getElementById("analysisPrompt").value.trim()};}
 function chooseFile(){
   if(locked())return;
   if(!document.getElementById("rights").checked)return alert("Confirm source rights first.");
@@ -742,6 +745,7 @@ function renderHub(){
     else hubButton(actions,"New project from video",()=>reuseVideo(x.id),"reuse",!x.available);
   }
   updateHubControls();
+  updateTranscriptControls();
 }
 async function refreshHub(){
   const request=++state.hubRequest;
@@ -758,6 +762,79 @@ hub("projectHub").addEventListener("toggle",()=>{if(hub("projectHub").open)refre
 hub("projectsView").onclick=()=>{state.hubMode="projects";renderHub();};
 hub("libraryView").onclick=()=>{state.hubMode="library";renderHub();};
 hub("hubSearch").oninput=renderHub;hub("hubStatus").onchange=renderHub;hub("hubRefresh").onclick=refreshHub;
+
+const tx={jobId:null,offset:0,total:0,limit:50,first:null,last:null,request:0,loaded:false,status:null};
+const te=id=>document.getElementById(id);
+function updateTranscriptControls(){
+  const disabled=locked()||!tx.jobId;
+  for(const id of ["transcriptSearch","transcriptSpeaker","transcriptFind","transcriptRefresh","transcriptClear","transcriptTarget"])te(id).disabled=disabled;
+  te("transcriptPrev").disabled=disabled||tx.offset===0;
+  te("transcriptNext").disabled=disabled||tx.offset+tx.limit>=tx.total;
+  te("transcriptSave").disabled=disabled||tx.first===null||tx.last===null;
+  te("transcriptRows").querySelectorAll("button").forEach(b=>b.disabled=disabled);
+}
+function syncTranscript(job){
+  const id=job?.video_stream_url?job.job_id:null;
+  te("transcriptPanel").classList.toggle("hidden",!id);
+  if(id!==tx.jobId){
+    Object.assign(tx,{jobId:id,offset:0,total:0,first:null,last:null,loaded:false});tx.request++;
+    te("transcriptRows").replaceChildren();te("transcriptSpeaker").replaceChildren(new Option("All speakers",""));
+    te("transcriptSearch").value="";te("transcriptMessage").textContent="";te("transcriptPage").textContent="";
+    if(id)te("transcriptVideo").src=job.video_stream_url;else te("transcriptVideo").removeAttribute("src");
+    updateSelection();
+  }
+  const target=te("transcriptTarget"), old=target.value;
+  const key=JSON.stringify((job?.clips||[]).map(c=>[c.id,c.index]));
+  if(target.dataset.key!==key){target.replaceChildren(new Option("Create new clip",""),...(job?.clips||[]).map(c=>new Option(`Edit clip #${c.index}`,c.id)));target.dataset.key=key;if([...target.options].some(o=>o.value===old))target.value=old;}
+  const was=tx.status;tx.status=job?.status;
+  if(id&&te("transcriptPanel").open&&!busyStatuses.includes(job.status)&&(!tx.loaded||busyStatuses.includes(was)))loadTranscript();
+}
+function updateSelection(){
+  te("transcriptSelection").textContent=tx.first===null?"Select start and end from transcript.":`Start: ${fmtTime(tx.first.start)} · End: ${tx.last===null?"not selected":fmtTime(tx.last.end)} · ${tx.last===null?"":(tx.last.end-tx.first.start).toFixed(1)+"s"}`;
+  updateTranscriptControls();
+}
+async function loadTranscript(){
+  if(!tx.jobId||isBusy())return;
+  const id=tx.jobId, token=++tx.request;
+  const params=new URLSearchParams({q:te("transcriptSearch").value,speaker:te("transcriptSpeaker").value,offset:tx.offset,limit:tx.limit});
+  te("transcriptMessage").textContent="Loading transcript…";
+  try{
+    const data=await api(`/api/jobs/${id}/transcript?${params}`);
+    if(token!==tx.request||id!==tx.jobId)return;
+    if(!Array.isArray(data.segments))throw Error("Unexpected transcript response");
+    tx.loaded=true;tx.total=data.total;
+    const speaker=te("transcriptSpeaker").value;te("transcriptSpeaker").replaceChildren(new Option("All speakers",""),...(data.speakers||[]).map(s=>new Option(s,s)));te("transcriptSpeaker").value=speaker;
+    te("transcriptPage").textContent=`${data.total?tx.offset+1:0}–${Math.min(tx.offset+tx.limit,tx.total)} of ${tx.total}`;
+    te("transcriptHint").textContent=data.full_transcript?"Full transcript · Select start/end rows, then save a new or existing clip.":"Available transcript only (fast mode may omit parts of the source). Selected ranges include intervening speech.";
+    const rows=te("transcriptRows");rows.replaceChildren();
+    for(const s of data.segments){
+      const row=document.createElement("div");row.className="transcript-row";
+      const heading=document.createElement("strong");heading.textContent=`${fmtTime(s.start)}–${fmtTime(s.end)}${s.speaker?" · "+s.speaker:""}`;row.append(heading);
+      const text=document.createElement("p");text.textContent=s.text;row.append(text);
+      const actions=document.createElement("div");actions.className="hub-actions";
+      for(const [name,fn] of [["Seek",()=>{te("transcriptVideo").currentTime=s.start;te("transcriptVideo").play().catch(()=>{}); }],["Set start",()=>{tx.first=s;if(!tx.last||tx.last.id<s.id)tx.last=s;updateSelection();}],["Set end",()=>{tx.last=s;if(!tx.first||tx.first.id>s.id)tx.first=s;updateSelection();}]]){const b=document.createElement("button");b.className="btn ghost sm";b.textContent=name;b.onclick=fn;actions.append(b);}
+      row.append(actions);rows.append(row);
+    }
+    te("transcriptMessage").textContent=data.segments.length?"Search results are chronological. Select a continuous range between two rows.":"No matching transcript segments. Full analysis with Whisper can provide more coverage.";
+    updateTranscriptControls();
+  }catch(e){if(token===tx.request)te("transcriptMessage").textContent=e.message;}
+}
+te("transcriptPanel").addEventListener("toggle",()=>{if(te("transcriptPanel").open&&tx.jobId)loadTranscript();});
+function newSearch(){tx.offset=0;loadTranscript();}
+te("transcriptFind").onclick=newSearch;te("transcriptRefresh").onclick=newSearch;
+te("transcriptSpeaker").onchange=newSearch;
+te("transcriptSearch").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();newSearch();}});
+te("transcriptPrev").onclick=()=>{tx.offset=Math.max(0,tx.offset-tx.limit);loadTranscript();};
+te("transcriptNext").onclick=()=>{tx.offset+=tx.limit;loadTranscript();};
+te("transcriptClear").onclick=()=>{tx.first=tx.last=null;updateSelection();};
+te("transcriptSave").onclick=async()=>{
+  if(locked()||!tx.first||!tx.last)return;
+  const id=tx.jobId;state.starting=true;sourceControls();
+  try{const job=await api(`/api/jobs/${id}/transcript/clip`,{method:"POST",body:JSON.stringify({first_id:tx.first.id,last_id:tx.last.id,clip_id:te("transcriptTarget").value||null})});renderJob(job);tx.first=tx.last=null;updateSelection();te("transcriptMessage").textContent="Clip saved. Review or accept it in the clip grid.";}
+  catch(e){te("transcriptMessage").textContent=e.message;}
+  finally{state.starting=false;sourceControls();}
+};
+te("aiDiscovery").onchange=()=>{if(te("aiDiscovery").checked&&te("whisper").checked)te("analysisMode").value="full";};
 
 initSystem().finally(sourceControls); loadRecentJobs();
 els.urlInput.addEventListener("input",sourceControls);

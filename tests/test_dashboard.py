@@ -16,7 +16,7 @@ class DashboardTest(unittest.TestCase):
     with sync_playwright() as pw:
       browser=pw.chromium.launch(headless=True,executable_path=shutil.which('chromium') or None,args=['--no-sandbox'])
       p=browser.new_page(viewport={'width':1380,'height':880});p.on('pageerror',lambda err:errors.append(str(err)))
-      html=(STATIC/'index.html').read_text().replace('<script src="/static/app.js?v=350"></script>','').replace('<script src="/static/developer.js?v=350"></script>','').replace('<link rel="stylesheet" href="/static/styles.css?v=350" />','')
+      html=(STATIC/'index.html').read_text().replace('<script src="/static/app.js?v=400"></script>','').replace('<script src="/static/developer.js?v=400"></script>','').replace('<link rel="stylesheet" href="/static/styles.css?v=400" />','')
       p.set_default_timeout(5000);p.set_content(html);p.add_style_tag(content=(STATIC/'styles.css').read_text())
       p.evaluate('(job)=>{window.mockJob=job;}',job)
       p.evaluate("""()=>{
@@ -26,6 +26,8 @@ class DashboardTest(unittest.TestCase):
           else if(path==='/api/jobs')data=[j];
           else if(path==='/api/projects')data=[{job_id:j.job_id,name:'Saved episode',title:j.title,status:j.status,progress:j.progress,duration:j.duration,clip_count:1,accepted_count:1,exported_count:0,source_available:true,message:j.message}];
           else if(path==='/api/library')data=[{id:1,title:'Cached podcast',duration:90,project_count:1,available:true,channel:'Local source'}];
+          else if(path.includes('/transcript?'))data={segments:[{id:0,start:2,end:12,text:'Quiet insight',speaker:'SPEAKER_00'},{id:1,start:12,end:25,text:'Useful conclusion',speaker:'SPEAKER_01'}],total:2,speakers:['SPEAKER_00','SPEAKER_01'],full_transcript:true};
+          else if(path.endsWith('/transcript/clip')){window.transcriptSave=JSON.parse(opts.body);}
           else if(path.endsWith('/render')){Object.assign(j,{status:'rendering',progress:0,message:'Clip 1/1: Encoding'});Object.assign(j.clips[0],{render_status:'rendering',render_stage:'Encoding',encoder_used:'libx264'});}
           else if(path.endsWith('/cancel')){Object.assign(j,{status:'cancelled',message:'Cancelled'});j.clips[0].render_status='cancelled';}
           else if(path.endsWith('/analyze')){Object.assign(j,{status:'downloading',progress:12,clips:[],message:'Preparing source',transfer:{phase:'downloading',percent:25,downloaded_bytes:1024,total_bytes:4096,speed_bps:100,session_bytes:1024}});}
@@ -42,7 +44,9 @@ class DashboardTest(unittest.TestCase):
       p.locator('#libraryView').click();p.get_by_text('Cached podcast',exact=True).wait_for();self.assertTrue(p.get_by_role('button',name='New project from video').is_disabled())
       p.locator('#rights').check();self.assertTrue(p.get_by_role('button',name='New project from video').is_enabled());p.locator('#rights').uncheck()
       p.locator('#projectsView').click();p.get_by_role('button',name='Open project').click();p.locator('.clip-card').wait_for();p.locator('#projectHub summary').click()
-      p.locator('#recentJobs').select_option('abcd1234');p.locator('.clip-card').wait_for();footer();p.locator('#renderBtn').click();p.locator('#renderPanel').wait_for()
+      p.locator('#recentJobs').select_option('abcd1234');p.locator('.clip-card').wait_for();footer();
+      p.locator('#transcriptPanel summary').click();p.get_by_text('Quiet insight',exact=True).wait_for();p.locator('#transcriptSearch').fill('insight');p.locator('#transcriptFind').click();p.locator('#transcriptSpeaker').select_option('SPEAKER_00');p.get_by_role('button',name='Set start').first.click();p.get_by_role('button',name='Set end').last.click();p.locator('#transcriptTarget').select_option('clip_1');p.locator('#transcriptSave').click();p.wait_for_function('window.transcriptSave?.first_id===0 && window.transcriptSave?.last_id===1 && window.transcriptSave?.clip_id=== "clip_1"');p.locator('#transcriptPanel summary').click();
+      p.locator('#renderBtn').click();p.locator('#renderPanel').wait_for()
       p.evaluate("window.originalVideo=document.querySelector('.clip-card video');window.originalCard=document.querySelector('.clip-card')")
       for n in (15,35,65):
         p.evaluate('(n)=>{window.mockJob.progress=n;Object.assign(window.mockJob.clips[0],{render_progress:n,eta_seconds:25,encode_speed:2.5});}',n);text('overallPercent',f'{n}%');footer()

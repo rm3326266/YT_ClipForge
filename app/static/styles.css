@@ -715,3 +715,6 @@ body.job-busy .editor-sidebar .field,body.job-busy .editor-sidebar .toggles{opac
 .hub-detail { font-size: 12px; opacity: .8; }
 .hub-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .hub-toolbar input[type="search"] { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
+
+/* v4.0 transcript workspace */
+.prompt-field{flex:1;min-width:220px}.prompt-field input{flex:1;min-width:150px;padding:7px;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px}.transcript-video{width:100%;max-height:240px;background:#090c10;border-radius:8px}.transcript-rows{max-height:360px;overflow:auto;display:grid;gap:8px}.transcript-row{border:1px solid var(--border);border-radius:8px;padding:9px}.transcript-row strong{font-size:12px}.transcript-row p{margin:5px 0;overflow-wrap:anywhere}.transcript-row .hub-actions{margin:4px 0 0}.transcript-row .btn{font-size:11px}.transcript-rows:empty{display:none}#transcriptSelection{font-size:12px}#transcriptPanel{margin-bottom:12px}

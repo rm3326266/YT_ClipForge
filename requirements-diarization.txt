@@ -1,0 +1,2 @@
+# Optional; not required for ordinary clipping. Install in the app Python 3.12 venv.
+pyannote.audio>=4.0,<5

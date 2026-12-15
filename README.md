@@ -4,7 +4,7 @@
 
 ClipForge analyzes long-form videos, ranks promising moments, lets you approve clips in batches, and renders captioned vertical MP4s. Built with Python, FastAPI, vanilla JavaScript, Faster-Whisper, OpenCV and FFmpeg.
 
-**Version:** 3.5.0 · Windows-first · Local desktop application
+**Version:** 4.0.0 · Windows-first · Local desktop application
 
 ## Features
 
@@ -15,6 +15,16 @@ ClipForge analyzes long-form videos, ranks promising moments, lets you approve c
 - 720p/1080p exports, individual downloads and batch ZIP export.
 - CUDA Whisper inference where available; verified NVIDIA NVENC, Intel Quick Sync and CPU encoder selection with fallback.
 - Persistent bottom progress dock, stage-specific throughput and ETA where measurable, cancellation and automatic control locking. Video players are preserved across active render polls.
+
+## New in v4.0.0 — AI intelligence
+
+- AI discovery: opt-in local Ollama transcript analysis generates additional clip candidates directly from transcript segment IDs. IDs, length and overlap are validated; existing heuristic selection remains the fallback.
+- Custom AI analysis prompt (up to 1,000 characters) steers semantic review and discovery.
+- Optional local pyannote Community-1 speaker diarization labels transcript segments; no speaker names or face identity recognition.
+- Search and filter stored transcript text and speakers; seek the source, select start/end segments, create a new clip or update an existing one.
+- AI discovery requests full Whisper transcription when Whisper is enabled; ordinary Fast mode is unchanged. Search is restricted to stored dialogue, not visual content. Existing SQLite projects remain compatible.
+
+See [AI setup and usage](docs/USER_GUIDE.md#v40-ai-intelligence) for Ollama, optional speaker model setup, and limitations. AI models are not bundled. No mandatory dependencies have changed.
 
 ## Quick start (Windows)
 
@@ -100,7 +110,7 @@ setup.bat                 Windows dependency setup
 launch.bat                Windows launcher
 publish.py                Optional authorized YouTube publishing CLI
 requirements*.txt         Core and optional dependencies
-TEST_RESULTS.txt          Recorded verification from release 3.5.0
+TEST_RESULTS.txt          Recorded verification from release 4.0.0
 CHANGELOG.md              Version history
 ```
 

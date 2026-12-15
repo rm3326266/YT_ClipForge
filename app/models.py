@@ -61,12 +61,22 @@ class AnalyzeRequest(BaseModel):
     use_whisper: bool = True
     whisper_model: Literal['tiny','base','small','medium','large-v3','turbo'] = 'small'
     use_semantic: bool = True
+    ai_discovery: bool = False
+    analysis_prompt: str = Field(default="", max_length=1000)
+    speaker_diarization: bool = False
     authorized: bool = False
     @model_validator(mode='after')
     def durations(self):
         if self.max_duration < self.min_duration:
             raise ValueError('Maximum duration must be at least minimum duration')
+        if self.ai_discovery and self.use_whisper:
+            self.analysis_mode = "full"
         return self
+
+class TranscriptClipRequest(BaseModel):
+    first_id: int = Field(ge=0)
+    last_id: int = Field(ge=0)
+    clip_id: Optional[str] = Field(default=None, max_length=64)
 
 class ClipUpdateRequest(BaseModel):
     status: Optional[ClipStatus] = None
@@ -121,6 +131,9 @@ class VideoJob(BaseModel):
     use_whisper: bool = True
     analysis_mode: Literal['fast','full'] = 'full'
     analysis: dict = Field(default_factory=dict)
+    ai_discovery: bool = False
+    analysis_prompt: str = ""
+    speaker_diarization: bool = False
     asr_device: str = ""
     transcript_ranges: list[tuple[float,float]] = Field(default_factory=list)
     full_transcript_ready: bool = False
