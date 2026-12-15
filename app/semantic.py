@@ -10,6 +10,8 @@ def infer_profile(title: str, captions: list[dict]) -> str:
     return 'auto'
 
 def rerank(clips: list[ClipCandidate], captions: list[dict], model: str, check_cancel=lambda:None, progress=lambda done,total:None, custom_prompt="") -> list[ClipCandidate]:
+    from app.intelligence import DEFAULT_PROMPT
+    custom_prompt=custom_prompt.strip() or DEFAULT_PROMPT
     # Local model only. No API key or external transcript transfer.
     for i,c in enumerate(clips,1):
         check_cancel()

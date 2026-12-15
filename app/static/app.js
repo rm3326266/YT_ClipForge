@@ -116,7 +116,7 @@ async function loadRecentJobs() {
     }
     els.recentJobs.value = previous;
     if(document.getElementById("projectHub").open) refreshHub();
-    const active=jobs.find(j=>busyStatuses.includes(j.status));
+    const active=jobs.find(j=>busyStatuses.includes(j.status)||speakerBusy(j));
     if(active&&!state.currentJob&&!state.starting&&!state.loadingProject){renderJob(active);startPolling(active.job_id);} 
   } catch (err) {
     console.error(err);
@@ -163,21 +163,22 @@ function transferPanel(t, upload=false) {
   set("transferSession",humanBytes(t.session_bytes));
   set("transferNote",upload?"Local browser-to-app transfer; not internet usage.":done?`Merged source size: ${humanBytes(t.output_bytes)}. Session bytes include separate video and audio.`:"File totals/ETA refer to the active stream; audio and video may download separately. Speed is transfer throughput, not your internet plan speed.");
 }
+function speakerBusy(job=state.currentJob){return ["pending","running","cancelling"].includes(job?.speaker?.status);}
 function isBusy(){return ["queued","downloading","analyzing","rendering","cancelling"].includes(state.currentJob?.status);}
 function locked(){return state.devBusy || !!state.upload || state.starting || state.loadingProject || state.cancelling || isBusy();}
 function sourceControls(){
-  const busy=locked(), job=state.currentJob, clips=job?.clips||[], hasClips=clips.length>0;
+  const busy=locked(), job=state.currentJob, speakerActive=speakerBusy(job), clips=job?.clips||[], hasClips=clips.length>0;
   document.body.classList.toggle("job-busy",busy);
-  document.querySelectorAll(".topbar input,.topbar select,.topbar button,.source-settings input,.source-settings select,.source-settings button").forEach(el=>el.disabled=busy);
-  els.analyzeBtn.disabled=busy||!els.urlInput.value.trim()||!document.getElementById("rights").checked;
-  document.getElementById("importBtn").disabled=busy||!document.getElementById("rights").checked;
-  document.getElementById("whisperModel").disabled=busy||!document.getElementById("whisper").checked;
+  document.querySelectorAll(".topbar input,.topbar select,.topbar button,.source-settings input,.source-settings select,.source-settings button").forEach(el=>el.disabled=busy||speakerActive);
+  els.analyzeBtn.disabled=busy||speakerActive||!els.urlInput.value.trim()||!document.getElementById("rights").checked;
+  document.getElementById("importBtn").disabled=busy||speakerActive||!document.getElementById("rights").checked;
+  document.getElementById("whisperModel").disabled=busy||speakerActive||!document.getElementById("whisper").checked;
   const drop=document.getElementById("dropZone");
-  drop.setAttribute("aria-disabled",String(busy||!document.getElementById("rights").checked));
-  drop.tabIndex=busy?-1:0;
+  drop.setAttribute("aria-disabled",String(busy||speakerActive||!document.getElementById("rights").checked));
+  drop.tabIndex=busy||speakerActive?-1:0;
   document.querySelectorAll(".editor-sidebar select,.editor-sidebar input,.editor-sidebar button").forEach(el=>el.disabled=busy||!hasClips);
   els.useNvenc.disabled=busy||!hasClips||!state.system?.encoders?.h264_nvenc?.ok;
-  els.renderBtn.disabled=busy||!clips.some(c=>c.status==="accepted");
+  els.renderBtn.disabled=busy||speakerActive||!clips.some(c=>c.status==="accepted");
   const exported=clips.some(c=>c.render_status==="done"&&c.export_url);
   document.getElementById("bundleBtn").disabled=busy||!exported;
   els.openExportsBtn.disabled=busy||!exported;
@@ -186,6 +187,10 @@ function sourceControls(){
   els.acceptTopBtn.disabled=busy||!clips.some(c=>c.score>=80&&c.status!=="accepted");
   document.querySelectorAll("#filterTabs button,#clipsGrid button,#clipsGrid input").forEach(el=>el.disabled=busy);
   document.querySelectorAll("#clipsGrid a[download]").forEach(el=>{el.tabIndex=busy?-1:0;el.setAttribute("aria-disabled",String(busy));});
+  document.getElementById("analysisPrompt").disabled=busy||speakerActive||!document.getElementById("customPromptEnabled").checked;
+  document.getElementById("speakerCount").disabled=busy||speakerActive||!document.getElementById("speakerDiarization").checked;
+  document.getElementById("skipSpeaker").classList.toggle("hidden",!speakerActive);
+  document.getElementById("skipSpeaker").disabled=job?.speaker?.status==="cancelling";
   updateHubControls();
   updateTranscriptControls();
   if(window.updateDeveloperControls)window.updateDeveloperControls();
@@ -261,6 +266,7 @@ function renderJob(job, polling = false) {
   syncTranscript(job);
   if(job){const card=state.hubProjects.find(p=>p.job_id===job.job_id);if(card){Object.assign(card,{status:job.status,progress:job.progress,message:job.message,clip_count:job.clips?.length||0,accepted_count:job.clips?.filter(c=>c.status==="accepted").length||0,exported_count:job.clips?.filter(c=>c.render_status==="done").length||0});if(document.getElementById("projectHub").open)renderHub();}}
   updateBanner(job);
+  updateSpeakerPanel(job);
 
   if (!job || !job.clips || job.clips.length === 0) {
     if (els.clipsGrid.firstChild) els.clipsGrid.replaceChildren();
@@ -293,12 +299,12 @@ function renderJob(job, polling = false) {
   const gridKey = JSON.stringify([job.job_id, state.filter, busy, visible.map(c => c.id)]);
   // A polling tick must never replace the video elements during a running batch.
   // Keep the same card DOM and update its small status area only when it changes.
-  if (polling && busy && state.gridKey === gridKey) {
+  if (polling && (busy||speakerBusy(job)) && state.gridKey === gridKey) {
     const cards = Array.from(els.clipsGrid.children);
     if (cards.length === visible.length) {
       visible.forEach((clip, index) => {
         const status = cards[index].querySelector(".clip-render-status");
-        const html = renderStatusHtml(clip, false, true);
+        const html = renderStatusHtml(clip, state.viewExported.has(clip.id), busy);
         if (status && status.dataset.lastHtml !== html) {
           status.innerHTML = html;
           status.dataset.lastHtml = html;
@@ -526,7 +532,7 @@ function startPolling(jobId) {
       const busy = ["queued", "downloading", "analyzing", "rendering", "cancelling"].includes(job.status);
       if (state.pollTimer !== timer || state.currentJob?.job_id !== jobId) return;
       renderJob(job, true);
-      if (!busy) {
+      if (!busy&&!speakerBusy(job)) {
         clearInterval(timer);
         state.pollTimer = null;
         loadRecentJobs();
@@ -542,7 +548,7 @@ function startPolling(jobId) {
 }
 
 els.analyzeBtn.onclick = async () => {
-  if (locked()) return;
+  if (locked()||speakerBusy()) return;
   const url = els.urlInput.value.trim();
   if (!document.getElementById("rights").checked) return alert("Confirm you have source rights first.");
   if (!url) return alert("Please paste a YouTube video link first.");
@@ -572,11 +578,11 @@ els.analyzeBtn.onclick = async () => {
 };
 
 async function openProject(jid) {
-  if(!jid||locked())return;
+  if(!jid||locked()||speakerBusy())return;
   state.loadingProject=true;sourceControls();startMessage("OPENING PROJECT","Loading saved clips…");
   state.selectedIds.clear();state.viewExported.clear();
   if(state.pollTimer)clearInterval(state.pollTimer);state.pollTimer=null;
-  try{const job=await api(`/api/jobs/${jid}`);renderJob(job);if(isBusy())startPolling(jid);}
+  try{const job=await api(`/api/jobs/${jid}`);renderJob(job);if(isBusy()||speakerBusy())startPolling(jid);}
   catch(e){showError(e.message);}finally{state.loadingProject=false;sourceControls();}
 }
 els.recentJobs.onchange=()=>openProject(els.recentJobs.value);
@@ -629,7 +635,7 @@ els.acceptTopBtn.onclick = async () => {
 };
 
 els.renderBtn.onclick = async () => {
-  if (!state.currentJob || locked()) return;
+  if (!state.currentJob || locked()||speakerBusy()) return;
   state.starting=true;sourceControls();startMessage("STARTING RENDER","Preparing accepted clips…");
   try {const job = await api(`/api/jobs/${state.currentJob.job_id}/render`, {
     method: "POST",
@@ -662,14 +668,14 @@ els.openExportsBtn.onclick = async () => {
   await api(`/api/jobs/${state.currentJob.job_id}/open-exports`, { method: "POST" });
 };
 
-function analysisOptions(){return {authorized:document.getElementById("rights").checked,content_type:els.contentType.value,max_clips:Number(els.maxClips.value),source_resolution:Number(document.getElementById("sourceResolution").value),analysis_mode:document.getElementById("analysisMode").value,use_whisper:document.getElementById("whisper").checked,whisper_model:document.getElementById("whisperModel").value,use_semantic:document.getElementById("semantic").checked,ai_discovery:document.getElementById("aiDiscovery").checked,speaker_diarization:document.getElementById("speakerDiarization").checked,analysis_prompt:document.getElementById("analysisPrompt").value.trim()};}
+function analysisOptions(){return {authorized:document.getElementById("rights").checked,content_type:els.contentType.value,max_clips:Number(els.maxClips.value),source_resolution:Number(document.getElementById("sourceResolution").value),analysis_mode:document.getElementById("analysisMode").value,use_whisper:document.getElementById("whisper").checked,whisper_model:document.getElementById("whisperModel").value,use_semantic:document.getElementById("semantic").checked,ai_discovery:document.getElementById("aiDiscovery").checked,speaker_diarization:document.getElementById("speakerDiarization").checked,num_speakers:document.getElementById("speakerCount").value?Number(document.getElementById("speakerCount").value):null,analysis_prompt:document.getElementById("customPromptEnabled").checked?document.getElementById("analysisPrompt").value.trim():""};}
 function chooseFile(){
-  if(locked())return;
+  if(locked()||speakerBusy())return;
   if(!document.getElementById("rights").checked)return alert("Confirm source rights first.");
   document.getElementById("localFile").click();
 }
 function importFile(file){
-  if(!file||locked())return;
+  if(!file||locked()||speakerBusy())return;
   if(!document.getElementById("rights").checked)return alert("Confirm source rights first.");
   if(!/\.(mp4|mov|mkv|webm|avi|m4v)$/i.test(file.name))return alert("Choose a supported video file.");
   if(!file.size||file.size>8*1024**3)return alert("Choose a nonempty video up to 8 GiB.");
@@ -713,14 +719,14 @@ document.getElementById("cancelBtn").onclick=async()=>{
   put("statusTitle","CANCELLING");
   try{renderJob(await api(`/api/jobs/${jid}/cancel`,{method:"POST"}));}
   catch(e){put("statusMsg",e.message);}
-  finally{state.cancelling=false;sourceControls();if(isBusy())startPolling(jid);}
+  finally{state.cancelling=false;sourceControls();if(isBusy()||speakerBusy())startPolling(jid);}
 };
 document.getElementById("bundleBtn").onclick=()=>{if(state.currentJob&&!locked())window.location.href=`/api/jobs/${state.currentJob.job_id}/bundle`;};
 window.addEventListener("unhandledrejection",e=>{e.preventDefault();alert(e.reason?.message||String(e.reason));});
 const busyStatuses=["queued","downloading","analyzing","rendering","cancelling"];
 const hub=id=>document.getElementById(id);
 function updateHubControls(){
-  const busy=locked();
+  const busy=locked()||speakerBusy();
   document.querySelectorAll("#hubItems button[data-mutate]").forEach(el=>el.disabled=busy||el.dataset.unavailable==="true"||(el.dataset.mutate==="reuse"&&!hub("rights").checked));
 }
 function hubText(parent,tag,text,cls){const el=document.createElement(tag);el.textContent=text;if(cls)el.className=cls;parent.append(el);return el;}
@@ -753,7 +759,7 @@ async function refreshHub(){
   catch(e){if(request===state.hubRequest)hub("hubMessage").textContent=`Could not load workspace: ${e.message}`;}
 }
 async function reuseVideo(id){
-  if(locked()||!hub("rights").checked)return;
+  if(locked()||speakerBusy()||!hub("rights").checked)return;
   state.starting=true;sourceControls();startMessage("STARTING ANALYSIS","Reusing cached video…");
   try{const job=await api(`/api/library/${id}/analyze`,{method:"POST",body:JSON.stringify(analysisOptions())});state.selectedIds.clear();state.viewExported.clear();renderJob(job);startPolling(job.job_id);refreshHub();}
   catch(e){showError(e.message);}finally{state.starting=false;sourceControls();}
@@ -767,6 +773,8 @@ const tx={jobId:null,offset:0,total:0,limit:50,first:null,last:null,request:0,lo
 const te=id=>document.getElementById(id);
 function updateTranscriptControls(){
   const disabled=locked()||!tx.jobId;
+  te("runSpeakers").disabled=disabled||speakerBusy()||!["ready","done","partial"].includes(state.currentJob?.status);
+  te("runSpeakerCount").disabled=te("runSpeakers").disabled;
   for(const id of ["transcriptSearch","transcriptSpeaker","transcriptFind","transcriptRefresh","transcriptClear","transcriptTarget"])te(id).disabled=disabled;
   te("transcriptPrev").disabled=disabled||tx.offset===0;
   te("transcriptNext").disabled=disabled||tx.offset+tx.limit>=tx.total;
@@ -779,6 +787,7 @@ function syncTranscript(job){
   if(id!==tx.jobId){
     Object.assign(tx,{jobId:id,offset:0,total:0,first:null,last:null,loaded:false});tx.request++;
     te("transcriptRows").replaceChildren();te("transcriptSpeaker").replaceChildren(new Option("All speakers",""));
+    te("runSpeakerCount").value=job?.num_speakers??"";
     te("transcriptSearch").value="";te("transcriptMessage").textContent="";te("transcriptPage").textContent="";
     if(id)te("transcriptVideo").src=job.video_stream_url;else te("transcriptVideo").removeAttribute("src");
     updateSelection();
@@ -786,8 +795,8 @@ function syncTranscript(job){
   const target=te("transcriptTarget"), old=target.value;
   const key=JSON.stringify((job?.clips||[]).map(c=>[c.id,c.index]));
   if(target.dataset.key!==key){target.replaceChildren(new Option("Create new clip",""),...(job?.clips||[]).map(c=>new Option(`Edit clip #${c.index}`,c.id)));target.dataset.key=key;if([...target.options].some(o=>o.value===old))target.value=old;}
-  const was=tx.status;tx.status=job?.status;
-  if(id&&te("transcriptPanel").open&&!busyStatuses.includes(job.status)&&(!tx.loaded||busyStatuses.includes(was)))loadTranscript();
+  const was=tx.status, previousSpeaker=tx.speakerStatus;tx.status=job?.status;tx.speakerStatus=job?.speaker?.status;
+  if(id&&te("transcriptPanel").open&&!busyStatuses.includes(job.status)&&(!tx.loaded||busyStatuses.includes(was)||(previousSpeaker!=="done"&&tx.speakerStatus==="done")))loadTranscript();
 }
 function updateSelection(){
   te("transcriptSelection").textContent=tx.first===null?"Select start and end from transcript.":`Start: ${fmtTime(tx.first.start)} · End: ${tx.last===null?"not selected":fmtTime(tx.last.end)} · ${tx.last===null?"":(tx.last.end-tx.first.start).toFixed(1)+"s"}`;
@@ -836,6 +845,27 @@ te("transcriptSave").onclick=async()=>{
 };
 te("aiDiscovery").onchange=()=>{if(te("aiDiscovery").checked&&te("whisper").checked)te("analysisMode").value="full";};
 
+function updateSpeakerPanel(job){
+ const a=job?.speaker||{}, active=speakerBusy(job);te("speakerPanel").classList.toggle("hidden",!a.status);
+ if(!a.status)return;
+ const now=Date.now()/1000, end=a.finished_at||now, delta=active?Math.max(0,now-(a.updated_at||now)):0;
+ put("speakerStage",a.stage||a.status);put("speakerPercent",a.percent==null?(active?"Working…":a.status):`${a.percent}%`);
+ const bar=te("speakerProgress");if(a.percent==null)bar.removeAttribute("value");else bar.value=a.percent;
+ put("speakerDevice",a.device||"—");put("speakerProcessed",a.total==null?"—":`${a.completed||0} / ${a.total} steps`);
+ put("speakerSpeed",a.speed!=null&&(!active||delta<30)?`${a.speed} ${a.speed_unit||"steps/s"}${active&&a.media_speed!=null?` · ~${a.media_speed}x stage-equivalent`:""}`:"—");
+ put("speakerElapsed",fmtTime((a.stage_elapsed||0)+delta));put("speakerTotal",a.started_at?fmtTime(Math.max(0,end-a.started_at)):"—");
+ put("speakerEta",active&&a.eta_seconds!=null&&delta<30?fmtTime(Math.max(0,a.eta_seconds-delta)):"—");
+ put("speakerNote",a.error|| (a.status==="done"?`${a.speakers??0} speakers identified. Clip results preserved.`:active?"Separate task: review clips now; rendering and new jobs wait for the speaker worker or Skip. Progress and ETA refer to the current measured stage.":"Speaker task ended. Existing clips and transcript are preserved."));
+}
+setInterval(()=>{if(speakerBusy())updateSpeakerPanel(state.currentJob);},1000);
+te("skipSpeaker").onclick=async()=>{if(!speakerBusy())return;try{const j=await api(`/api/jobs/${state.currentJob.job_id}/speakers/skip`,{method:"POST"});renderJob(j,true);startPolling(j.job_id);}catch(e){put("speakerNote",e.message);}};
+te("runSpeakers").onclick=async()=>{if(locked()||speakerBusy())return;try{const j=await api(`/api/jobs/${state.currentJob.job_id}/speakers`,{method:"POST",body:JSON.stringify({num_speakers:te("runSpeakerCount").value?Number(te("runSpeakerCount").value):null})});renderJob(j,true);startPolling(j.job_id);}catch(e){put("transcriptMessage",e.message);}};
+function syncCustomPrompt(){const on=te("customPromptEnabled").checked;te("customPromptField").classList.toggle("hidden",!on);te("resetPrompt").classList.toggle("hidden",!on);sourceControls();}
+try{te("analysisPrompt").value=localStorage.getItem("clipforgeCustomPrompt")||"";te("customPromptEnabled").checked=localStorage.getItem("clipforgeCustomEnabled")==="true";}catch{}
+te("customPromptEnabled").onchange=()=>{try{localStorage.setItem("clipforgeCustomEnabled",String(te("customPromptEnabled").checked));}catch{}syncCustomPrompt();};
+te("analysisPrompt").oninput=()=>{try{localStorage.setItem("clipforgeCustomPrompt",te("analysisPrompt").value);}catch{}};
+te("resetPrompt").onclick=()=>{te("analysisPrompt").value="";te("customPromptEnabled").checked=false;try{localStorage.removeItem("clipforgeCustomPrompt");localStorage.removeItem("clipforgeCustomEnabled");}catch{}syncCustomPrompt();};
+te("speakerDiarization").onchange=sourceControls;syncCustomPrompt();
 initSystem().finally(sourceControls); loadRecentJobs();
 els.urlInput.addEventListener("input",sourceControls);
 for(const id of ["rights","whisper"])document.getElementById(id).addEventListener("change",sourceControls);

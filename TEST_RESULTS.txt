@@ -1,4 +1,4 @@
-YT ClipForge v4.0.1 verification
+YT ClipForge v4.0.2 verification
 
 Python/JavaScript syntax checks passed.
 test_model_controls_and_token (test_advanced_model_ui.AdvancedModelUI.test_model_controls_and_token) ... ok
@@ -50,6 +50,15 @@ test_invalid_requests (test_reliability.ReliabilityTests.test_invalid_requests) 
 test_local_import (test_reliability.ReliabilityTests.test_local_import) ... ok
 test_no_forced_high_score_and_no_large_overlap (test_reliability.ReliabilityTests.test_no_forced_high_score_and_no_large_overlap) ... ok
 test_render_total_failure (test_reliability.ReliabilityTests.test_render_total_failure) ... ok
+test_auto_device_uses_cuda_and_forced_mode_fails (test_speaker_upgrade.SpeakerUpgrade.test_auto_device_uses_cuda_and_forced_mode_fails) ... CUDA unavailable; CPU fallback: CUDA-enabled PyTorch or NVIDIA driver unavailable
+ok
+test_cache_hit_and_speaker_count_invalidation (test_speaker_upgrade.SpeakerUpgrade.test_cache_hit_and_speaker_count_invalidation) ... ok
+test_cuda_install_uses_isolated_pytorch_and_probe (test_speaker_upgrade.SpeakerUpgrade.test_cuda_install_uses_isolated_pytorch_and_probe) ... ok
+test_default_prompt_applies_to_blank (test_speaker_upgrade.SpeakerUpgrade.test_default_prompt_applies_to_blank) ... ok
+test_no_progress_timeout (test_speaker_upgrade.SpeakerUpgrade.test_no_progress_timeout) ... ok
+test_progress_published_before_worker_and_skip_preserves_transcript (test_speaker_upgrade.SpeakerUpgrade.test_progress_published_before_worker_and_skip_preserves_transcript) ... ok
+test_restart_recovery_keeps_ready_job (test_speaker_upgrade.SpeakerUpgrade.test_restart_recovery_keeps_ready_job) ... ok
+test_independent_speaker_panel_and_optional_prompt (test_speaker_upgrade.SpeakerUpgradeUI.test_independent_speaker_panel_and_optional_prompt) ... ok
 test_download_hooks_end_to_end_simulated (test_transfer.TransferTests.test_download_hooks_end_to_end_simulated) ... ok
 test_exact_and_estimated_transfer (test_transfer.TransferTests.test_exact_and_estimated_transfer) ... ok
 test_missing_metadata_and_invalid_numbers (test_transfer.TransferTests.test_missing_metadata_and_invalid_numbers) ... ok
@@ -63,8 +72,9 @@ test_restart_recovery_and_no_new_json (test_workspace.WorkspaceTests.test_restar
 test_reuse_creates_independent_project_without_transfer (test_workspace.WorkspaceTests.test_reuse_creates_independent_project_without_transfer) ... ok
 
 ----------------------------------------------------------------------
-Ran 60 tests in 26.215s
+Ran 68 tests in 32.727s
 
 OK
 
-Limits: Windows WinGet installer, live Hugging Face weight downloads, physical GPU inference and live Ollama/pyannote inference were not executed. New model operations tested using mocks; Chromium controls and existing real FFmpeg tests executed.
+Final preloading guard added after the full suite; targeted analysis-speed and speaker-upgrade suites rerun: 13/13 passed.
+CUDA selection, installation and model responses simulated; no physical Windows RTX test or live model download performed.

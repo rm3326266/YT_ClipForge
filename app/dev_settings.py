@@ -16,6 +16,9 @@ class DeveloperSettings(BaseModel):
     model: Literal['tiny','base','small','medium']='small'
     preload_on_start: bool=False
     release_after_job: bool=True
+    speaker_device: Literal['auto','cuda','cpu']='auto'
+    speaker_timeout: int=Field(default=300,ge=60,le=1800)
+    speaker_cache: bool=True
 
 _LOCK=threading.RLock()
 _LOG=collections.deque(maxlen=1500)

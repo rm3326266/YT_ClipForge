@@ -4,7 +4,7 @@
 
 ClipForge analyzes long-form videos, ranks promising moments, lets you approve clips in batches, and renders captioned vertical MP4s. Built with Python, FastAPI, vanilla JavaScript, Faster-Whisper, OpenCV and FFmpeg.
 
-**Version:** 4.0.1 · Windows-first · Local desktop application
+**Version:** 4.0.2 · Windows-first · Local desktop application
 
 ## Features
 
@@ -16,9 +16,19 @@ ClipForge analyzes long-form videos, ranks promising moments, lets you approve c
 - CUDA Whisper inference where available; verified NVIDIA NVENC, Intel Quick Sync and CPU encoder selection with fallback.
 - Persistent bottom progress dock, stage-specific throughput and ETA where measurable, cancellation and automatic control locking. Video players are preserved across active render polls.
 
+## New in v4.0.2 — RTX speaker processing and optional AI prompts
+
+- CUDA-first speaker inference with Auto / Require CUDA / CPU settings; actual PyTorch device and GPU name reported. Install, repair and test PyTorch CUDA from Developer.
+- Clip candidates and transcripts are saved before optional speaker analysis; skip it or retry independently without transcription. Review and edit clips while speakers run; rendering and competing jobs wait or can proceed after Skip.
+- Independent stage progress, steps/sec, approximate stage-equivalent real-time speed, elapsed runtime, stage ETA and no-progress watchdog. Clustering/model loading may be indeterminate.
+- Persistent speaker-result cache and optional known speaker count. Transcript segment IDs and text stay stable; labels use dominant overlapping speaker.
+- Built-in default AI prompt, optional custom prompt with reset and browser-local persistence.
+
+Existing v4.0.1 users: keep `data`, `exports` and `.venv`, then choose Developer → Community-1 → **Install PyTorch CUDA**, **Test PyTorch CUDA**, and save Speaker processing device = Auto. Previously downloaded model weights remain in place. See the user guide for limitations.
+
 ## New in v4.0.1 — Developer AI model manager
 
-Install/start/repair Ollama via WinGet, download/refresh Qwen2.5 3B, install an isolated CPU speaker runtime, download Community-1, preload and unload models from Developer. No manual environment variables needed for managed defaults. Community-1 requires one-time Hugging Face access approval and a read token; models and optional dependencies are downloaded on demand. See the user guide for platform limitations.
+Install/start/repair Ollama via WinGet, download/refresh Qwen2.5 3B, install an isolated speaker runtime, download Community-1, preload and unload models from Developer. No manual environment variables needed for managed defaults. Community-1 requires one-time Hugging Face access approval and a read token; models and optional dependencies are downloaded on demand. See the user guide for platform limitations.
 
 ## New in v4.0.0 — AI intelligence
 
@@ -114,7 +124,7 @@ setup.bat                 Windows dependency setup
 launch.bat                Windows launcher
 publish.py                Optional authorized YouTube publishing CLI
 requirements*.txt         Core and optional dependencies
-TEST_RESULTS.txt          Recorded verification from release 4.0.1
+TEST_RESULTS.txt          Recorded verification from release 4.0.2
 CHANGELOG.md              Version history
 ```
 

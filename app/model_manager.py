@@ -31,7 +31,7 @@ def inventory():
 def status():
     # Avoid taking the speaker worker lock while a long model load is in progress.
     resident=tr.loaded_models()+am.loaded_ollama()
-    if not busy() and dia.loaded():resident.append(dict(model=am.SPEAKER,device='CPU',compute_type='resident'))
+    if not busy() and dia.loaded():resident.append(dict(model=am.SPEAKER,device=dia.loaded_device(),compute_type='resident'))
     return dict(task=task(),loaded=resident,gpu_report=dict(_GPU_REPORT))
 
 def release_all():
@@ -123,10 +123,15 @@ def _worker(action,name,token=""):
                 if action=='preload':
                     tr.release_models();dia.release();update(stage='Loading Qwen into Ollama memory');am.preload_ollama()
                 else:am.pull_ollama(_run_gpu_command,update)
+        elif name==am.SPEAKER and action in ('speaker_cuda_install','speaker_cuda_repair','speaker_cuda_test'):
+            dia.release(); tr.release_models(); am.release_ollama()
+            if action=='speaker_cuda_test':
+                update(stage='Testing speaker PyTorch CUDA allocation'); am.test_speaker_cuda(_run_gpu_command)
+            else: am.install_speaker(_run_gpu_command,update,repair=action=='speaker_cuda_repair',cuda=True)
         elif name==am.SPEAKER and action in ('install','repair','download','refresh','preload','unload'):
             if action=='unload':dia.release()
             elif action=='preload':
-                tr.release_models();am.release_ollama();update(stage='Loading Community-1 on CPU');dia.preload()
+                tr.release_models();am.release_ollama();update(stage='Loading Community-1 on selected device');dia.preload()
             elif action in ('install','repair'):
                 dia.release();am.install_speaker(_run_gpu_command,update,repair=action=='repair')
             else:
@@ -188,7 +193,7 @@ def _worker(action,name,token=""):
         log('Models',detail,'ERROR')
 
 def start(action,name,token=''):
-    allowed=('download','refresh','repair','preload','release','probe','repair_gpu','cuda_test') if name in MODELS else ('download','refresh','repair','install','preload','unload') if name in (am.OLLAMA,am.SPEAKER) else ()
+    allowed=('download','refresh','repair','preload','release','probe','repair_gpu','cuda_test') if name in MODELS else ('download','refresh','repair','install','preload','unload','speaker_cuda_install','speaker_cuda_repair','speaker_cuda_test') if name==am.SPEAKER else ('download','refresh','repair','install','preload','unload') if name==am.OLLAMA else ()
     if action not in allowed:raise ValueError('Invalid model operation')
     if token and (name!=am.SPEAKER or action not in ('download','refresh')):raise ValueError('Token only accepted for speaker downloads')
     with _LOCK:

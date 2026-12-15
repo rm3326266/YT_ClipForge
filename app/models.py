@@ -64,6 +64,7 @@ class AnalyzeRequest(BaseModel):
     ai_discovery: bool = False
     analysis_prompt: str = Field(default="", max_length=1000)
     speaker_diarization: bool = False
+    num_speakers: Optional[int] = Field(default=None,ge=1,le=20)
     authorized: bool = False
     @model_validator(mode='after')
     def durations(self):
@@ -134,6 +135,8 @@ class VideoJob(BaseModel):
     ai_discovery: bool = False
     analysis_prompt: str = ""
     speaker_diarization: bool = False
+    speaker: dict = Field(default_factory=dict)
+    num_speakers: Optional[int] = Field(default=None,ge=1,le=20)
     asr_device: str = ""
     transcript_ranges: list[tuple[float,float]] = Field(default_factory=list)
     full_transcript_ready: bool = False

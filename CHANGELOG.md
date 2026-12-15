@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.0.2 — GPU speaker processing and reliability
+
+- GPU-first Pyannote with isolated PyTorch CUDA 12.8 runtime install/repair/test and Auto/Require CUDA/CPU selection.
+- Save clip results and transcript before independent speaker inference; skip or retry without losing clips or re-transcribing.
+- Report actual worker stage, device, progress, throughput, runtime and stage ETA when measurable; configurable no-progress watchdog.
+- Persistent speaker cache, optional speaker count, stable transcript IDs, restart recovery.
+- Built-in Qwen prompt plus optional saved custom prompt and reset. No database schema change.
+
 ## 4.0.1 — Developer model manager
 
 - Managed Qwen2.5 3B and Community-1 runtime installation, repair, download, cache refresh, preload and unload.

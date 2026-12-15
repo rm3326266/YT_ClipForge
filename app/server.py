@@ -6,7 +6,7 @@ from fastapi import FastAPI, HTTPException, Request, UploadFile, File, Form, Que
 from fastapi.responses import HTMLResponse, FileResponse, StreamingResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from app.config import CONTENT_PROFILES, EXPORTS_DIR, DOWNLOADS_DIR, FILTER_PRESETS, get_ffmpeg_exe, has_nvidia_gpu, has_nvenc
-from app.job_manager import batch_update_status, create_analysis_job, get_job, load_all_jobs, start_render_job, update_clip, cancel_job, create_bundle, JobConflict, _JOBS_LOCK, _save_job, _editable, write_metadata, store
+from app.job_manager import batch_update_status, create_analysis_job, get_job, load_all_jobs, start_render_job, update_clip, cancel_job, create_bundle, JobConflict, _JOBS_LOCK, _save_job, _editable, write_metadata, store, skip_speaker, start_speaker
 from app.models import AnalyzeRequest, BatchStatusRequest, ClipUpdateRequest, RenderRequest, TranscriptClipRequest
 from app.intelligence import find_segments, segments_for, clip_from_range
 from app import advanced_models as am
@@ -14,7 +14,7 @@ from app.transcriber import is_whisper_available
 from app.hardware import available_encoders
 from pydantic import BaseModel, Field
 STATIC_DIR=Path(__file__).resolve().parent/'static'
-app=FastAPI(title='YT ClipForge',version='4.0.1')
+app=FastAPI(title='YT ClipForge',version='4.0.2')
 app.mount('/static',StaticFiles(directory=str(STATIC_DIR)),name='static')
 
 @app.middleware('http')
@@ -190,6 +190,17 @@ def render_job(job_id:str,req:RenderRequest):
     j=start_render_job(job_id,req)
     if not j:raise HTTPException(404,'Source not available')
     return j.model_dump()
+class SpeakerRequest(BaseModel):
+    num_speakers: int | None = Field(default=None,ge=1,le=20)
+
+@app.post('/api/jobs/{job_id}/speakers')
+def speakers(job_id:str,req:SpeakerRequest):
+    _required(job_id); return start_speaker(job_id,req.num_speakers).model_dump()
+
+@app.post('/api/jobs/{job_id}/speakers/skip')
+def speakers_skip(job_id:str):
+    _required(job_id); return skip_speaker(job_id).model_dump()
+
 @app.post('/api/jobs/{job_id}/cancel')
 def cancel(job_id:str):
     _required(job_id);return cancel_job(job_id).model_dump()
@@ -257,7 +268,7 @@ def developer_settings(req:ds.DeveloperSettings):
     return req.model_dump()
 
 class ModelAction(BaseModel):
-    action: Literal['download','refresh','repair','install','preload','unload','release','probe','repair_gpu','cuda_test']
+    action: Literal['download','refresh','repair','install','preload','unload','release','probe','repair_gpu','cuda_test','speaker_cuda_install','speaker_cuda_repair','speaker_cuda_test']
     model: Literal['tiny','base','small','medium','qwen2.5:3b','community-1']
     token: str = Field(default='',max_length=256,repr=False)
 
@@ -273,7 +284,7 @@ def developer_cancel(): return mm.cancel()
 def developer_startup():
     ds.install_library_logs()
     load_all_jobs()
-    ds.log('System','ClipForge 4.0.1 started')
+    ds.log('System','ClipForge 4.0.2 started')
     cfg=ds.settings()
     if cfg.preload_on_start:
         with _JOBS_LOCK: mm.start('preload',cfg.model)

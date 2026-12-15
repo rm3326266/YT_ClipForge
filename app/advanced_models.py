@@ -55,7 +55,7 @@ def inventory():
     tags=ollama_tags(); exe=ollama_exe(); installed=any(x.get('name',x.get('model'))==OLLAMA for x in tags or [])
     runtime=speaker_python().is_file() and (MODELS_DIR/'speaker-runtime.ok').is_file()
     return [dict(model=OLLAMA,kind='ollama',installed=installed,runtime=tags is not None or bool(exe),online=tags is not None,install_supported=os.name=='nt' and bool(shutil.which('winget')),detail='Local AI discovery / semantic review · '+('service running' if tags is not None else 'service stopped or unavailable')),
-            dict(model=SPEAKER,kind='speaker',installed=bool(speaker_path()),runtime=runtime,install_supported=True,detail='Speaker diarization · isolated CPU Python environment')]
+            dict(model=SPEAKER,kind='speaker',installed=bool(speaker_path()),runtime=runtime,install_supported=True,detail='Speaker diarization · isolated Python environment · CUDA capable')]
 
 def ensure_ollama(run,update,repair=False):
     exe=ollama_exe(); online=ollama_tags() is not None
@@ -76,24 +76,31 @@ def ensure_ollama(run,update,repair=False):
         time.sleep(1)
     raise RuntimeError('Ollama service did not become ready; check the Ollama application and retry.')
 
-def install_speaker(run,update,repair=False):
+def test_speaker_cuda(run):
+    run([str(speaker_python()),'-c','import torch; assert torch.cuda.is_available(), "CUDA unavailable: install CUDA runtime and check NVIDIA driver"; x=torch.ones(32,device="cuda"); assert x.sum().item()==32; torch.cuda.synchronize(); print(torch.__version__, torch.version.cuda, torch.cuda.get_device_name(0))'],180,'Speaker CUDA test')
+
+
+def install_speaker(run,update,repair=False,cuda=None):
+    from app.config import has_nvidia_gpu
     MODELS_DIR.mkdir(parents=True,exist_ok=True)
     marker=MODELS_DIR/'speaker-runtime.ok'
-    if not repair and marker.is_file() and speaker_python().is_file():return
+    if cuda is None: cuda=has_nvidia_gpu()
+    if not repair and marker.is_file() and speaker_python().is_file() and marker.read_text(encoding='utf-8')==('cuda' if cuda else 'cpu'): return
     marker.unlink(missing_ok=True)
     if not speaker_python().is_file():
         update(stage='Creating isolated speaker-model environment')
         run([sys.executable,'-m','venv',str(MODELS_DIR/'speaker-env')],300,'Speaker setup')
-    update(stage='Installing speaker-model dependencies (CPU; see live logs)')
-    py=str(speaker_python()); cmd=[py,'-m','pip','install','--disable-pip-version-check']
-    if repair:cmd.append('--force-reinstall')
-    run(cmd+['--index-url','https://download.pytorch.org/whl/cpu','torch','torchaudio'],1800,'Speaker CPU runtime')
-    # pyannote may require torchcodec; keep all changes outside the main Whisper environment.
-    if repair:run(cmd+['--no-deps','pyannote.audio>=4.0,<5'],1800,'Speaker package repair')
-    run([py,'-m','pip','install','--disable-pip-version-check','-r',str(BASE_DIR/'requirements-diarization.txt')],1800,'Speaker dependencies')
+    update(stage='Installing isolated PyTorch '+('CUDA 12.8' if cuda else 'CPU')+' runtime (see live logs)')
+    py=str(speaker_python()); variant='cu128' if cuda else 'cpu'
+    cmd=[py,'-m','pip','install','--disable-pip-version-check','--force-reinstall','--no-cache-dir']
+    run(cmd+['--index-url','https://download.pytorch.org/whl/'+variant,'torch==2.11.0','torchaudio==2.11.0'],3600,'Speaker PyTorch '+variant)
+    # Constrain the wheel versions to avoid replacing the selected CUDA build.
+    constraints=MODELS_DIR/'speaker-constraints.txt'; constraints.write_text('torch==2.11.0\ntorchaudio==2.11.0\n',encoding='utf-8')
+    run([py,'-m','pip','install','--disable-pip-version-check','--upgrade','-c',str(constraints),'-r',str(BASE_DIR/'requirements-diarization.txt')],1800,'Speaker dependencies')
     run([py,'-m','pip','check'],120,'Speaker dependencies')
     run([py,'-c','from pyannote.audio import Pipeline; print("pyannote import OK")'],180,'Speaker runtime test')
-    marker.write_text('ok',encoding='utf-8')
+    if cuda: test_speaker_cuda(run)
+    marker.write_text('cuda' if cuda else 'cpu',encoding='utf-8')
 
 def download_speaker(run,update,token='',force=False):
     MODELS_DIR.mkdir(parents=True,exist_ok=True)

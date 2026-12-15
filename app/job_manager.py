@@ -13,18 +13,21 @@ from app.dev_settings import settings as developer_settings, log
 from app import model_manager, advanced_models as am
 from app.database import Store
 from app.intelligence import discover, merge_candidates, segments_for, clip_from_range
-from app.diarization import diarize, label_segments
+from app.diarization import diarize, speaker_for
+from app import diarization as dia
 
 _JOBS_LOCK = threading.RLock()
 _JOBS: dict[str, VideoJob] = {}
 _CANCEL: dict[str, threading.Event] = {}
+_SPEAKER_CANCEL: dict[str, threading.Event] = {}
+_SPEAKER_BUSY={"pending","running","cancelling"}
 _BUSY={'queued','downloading','analyzing','rendering','cancelling'}
 
 class JobConflict(ValueError): pass
 
 def ensure_idle():
     load_all_jobs()
-    if model_manager.busy() or any(j.status in _BUSY for j in _JOBS.values()): raise JobConflict("Another job or developer task is active.")
+    if model_manager.busy() or any(j.status in _BUSY or j.speaker.get("status") in _SPEAKER_BUSY for j in _JOBS.values()): raise JobConflict("Another job or developer task is active.")
 
 def _job_file(job_id):
     if not re.fullmatch(r'[a-f0-9]{8,32}',job_id): raise ValueError('Invalid job ID')
@@ -49,6 +52,8 @@ def _recover(job):
         for c in job.clips:
             if c.render_status in ('queued','rendering'): c.render_status='error'; c.render_error='Interrupted'
         _save_job(job)
+    if job.speaker.get("status") in _SPEAKER_BUSY:
+        job.speaker={**job.speaker,"status":"interrupted","stage":"Speaker analysis interrupted; retry available"}; _save_job(job)
     return job
 
 def get_job(job_id):
@@ -90,9 +95,9 @@ def _warning(job_id,msg):
 def create_analysis_job(req: AnalyzeRequest, local_path=None, local_title=None):
     if not req.authorized: raise ValueError('Confirm you own the video or have permission to edit it.')
     jid=uuid.uuid4().hex[:12]
-    job=VideoJob(job_id=jid,url=req.url,video_id='',title=local_title or 'Fetching video...',content_type=req.content_type,status='analyzing' if local_path else 'downloading',progress=3,message='Preparing source...',use_whisper=req.use_whisper,whisper_model=req.whisper_model,authorized=req.authorized,analysis_mode=req.analysis_mode,ai_discovery=req.ai_discovery,analysis_prompt=req.analysis_prompt,speaker_diarization=req.speaker_diarization,source_resolution=None if local_path else req.source_resolution,transfer={"phase":"local" if local_path else "preparing"})
+    job=VideoJob(job_id=jid,url=req.url,video_id='',title=local_title or 'Fetching video...',content_type=req.content_type,status='analyzing' if local_path else 'downloading',progress=3,message='Preparing source...',use_whisper=req.use_whisper,whisper_model=req.whisper_model,authorized=req.authorized,analysis_mode=req.analysis_mode,ai_discovery=req.ai_discovery,analysis_prompt=req.analysis_prompt,speaker_diarization=req.speaker_diarization,num_speakers=req.num_speakers,speaker={"status":"pending","stage":"Waiting for clip discovery"} if req.speaker_diarization else {},source_resolution=None if local_path else req.source_resolution,transfer={"phase":"local" if local_path else "preparing"})
     with _JOBS_LOCK:
-        ensure_idle(); _JOBS[jid]=job; _CANCEL[jid]=threading.Event(); _save_job(job)
+        ensure_idle(); _JOBS[jid]=job; _CANCEL[jid]=threading.Event(); _SPEAKER_CANCEL[jid]=threading.Event(); _save_job(job)
         log("Job",f"Started analysis {jid}")
     threading.Thread(target=_run_analysis_worker,args=(jid,req,local_path,local_title),daemon=True).start()
     return job
@@ -149,6 +154,9 @@ def _run_analysis_worker(jid,req,local_path=None,local_title=None):
         if req.ai_discovery and not model: _warning(jid,'AI discovery requires a configured local Ollama model; using heuristic candidates.')
         shortlist=None; ranges=[]
         if req.use_whisper:
+            # A preloaded GPU speaker worker or Ollama model must not compete with Whisper.
+            dia.release()
+            if am.loaded_ollama(): am.release_ollama()
             if not is_whisper_available(): _warning(jid,'Whisper is not installed; using available source captions or energy only.')
             else:
                 try:
@@ -171,15 +179,6 @@ def _run_analysis_worker(jid,req,local_path=None,local_title=None):
         profile=infer_profile(info['title'],captions) if req.content_type=='auto' else req.content_type
         analysis('Ranking candidate clips',device='CPU',low=82,high=85)
         _update_job(jid,content_type=profile)
-        if req.speaker_diarization and captions:
-            try:
-                analysis('Identifying speakers',device='CPU · pyannote',low=83,high=85)
-                release_models(); am.release_ollama()
-                turns=diarize(path,duration,lambda:_check_cancel(jid))
-                captions=label_segments(captions,turns)
-            except RenderCancelled: raise
-            except Exception as e: _warning(jid,'Speaker diarization unavailable: '+str(e))
-        elif req.speaker_diarization: _warning(jid,'No transcript available to label speakers.')
         store().save_transcript(jid,captions)
         if shortlist is not None:
             from app.models import WordTiming
@@ -194,6 +193,8 @@ def _run_analysis_worker(jid,req,local_path=None,local_title=None):
             clips=sorted(shortlist,key=lambda c:c.score,reverse=True)
         else:
             clips=generate_candidate_clips(duration,info['title'],info['heatmap'],energy,captions,profile,min(25,req.max_clips*2) if model else req.max_clips,req.min_duration,req.max_duration)
+        if model:
+            release_models(); dia.release()
         if model and req.use_semantic:
             try:
                 analysis('Local AI semantic review',device='Ollama (device managed by Ollama)',low=86,high=92)
@@ -212,15 +213,94 @@ def _run_analysis_worker(jid,req,local_path=None,local_title=None):
         clips=clips[:req.max_clips]
         for rank,c in enumerate(clips,1): c.index=rank; c.preview_url=f'/api/jobs/{jid}/video#t={c.start},{c.end}'
         _check_cancel(jid)
-        if developer_settings().release_after_job: model_manager.release_all()
-        _update_job(jid,clips=clips,status='ready',progress=100,analysis={**_JOBS[jid].analysis,'stage':'Analysis complete','device':_JOBS[jid].asr_device or 'CPU · scoring','eta_seconds':None,'percent':100,'finished_at':time.time()},message=f'Found {len(clips)} candidates. Review before rendering.')
+        # Publish clips and persist transcript before optional speaker inference.
+        with _JOBS_LOCK:
+            _check_cancel(jid)
+            job=_JOBS[jid]
+            event=_SPEAKER_CANCEL.setdefault(jid,threading.Event())
+            run_speaker=req.speaker_diarization and bool(captions) and not event.is_set()
+            if req.speaker_diarization:
+                job.speaker={'status':'pending','stage':'Waiting for speaker worker'} if run_speaker else {'status':'skipped','stage':'Skipped' if event.is_set() else 'No transcript available'}
+                job.num_speakers=req.num_speakers
+            # Keep reservation until all GPU models have been released.
+            if developer_settings().release_after_job and not run_speaker: model_manager.release_all()
+            _update_job(jid,clips=clips,status='ready',progress=100,analysis={**job.analysis,'stage':'Analysis complete','device':job.asr_device or 'CPU · scoring','eta_seconds':None,'percent':100,'finished_at':time.time()},message=f'Found {len(clips)} candidates. Review before rendering.')
+        if run_speaker:
+            try: _run_speaker_worker(jid)
+            except Exception as exc:
+                _warning(jid,'Speaker worker cleanup failed: '+str(exc))
+                _update_job(jid,speaker={'status':'error','stage':'Speaker worker failed; clips preserved','error':str(exc)[:500]})
+        else:
+            _SPEAKER_CANCEL.pop(jid,None)
     except Exception as e:
         cancelled=_CANCEL[jid].is_set() or isinstance(e,RenderCancelled)
         metrics=dict(_JOBS[jid].transfer)
         if metrics.get('phase') not in ('local','complete'):
             metrics.update(phase='stopped',speed_bps=None,eta_seconds=None)
         if developer_settings().release_after_job: model_manager.release_all()
+        if _JOBS[jid].speaker.get('status') in _SPEAKER_BUSY: _update_job(jid,speaker={'status':'skipped','stage':'Analysis did not complete'})
+        _SPEAKER_CANCEL.pop(jid,None)
         _update_job(jid,status='cancelled' if cancelled else 'error',message='Analysis cancelled' if cancelled else f'Analysis failed: {e}',error=None if cancelled else str(e),transfer=metrics)
+
+def _run_speaker_worker(jid):
+    job=get_job(jid); event=_SPEAKER_CANCEL.setdefault(jid,threading.Event())
+    started=time.time(); stage_started=time.monotonic(); previous=''; base=0; last_save=0; state={}
+    def check():
+        if event.is_set(): raise RenderCancelled('Speaker identification skipped')
+    def progress(data):
+        nonlocal stage_started,previous,base,last_save,state
+        check(); now=time.monotonic(); stage=data['stage']; changed=stage!=previous or data.get('device')!=state.get('device')
+        done=data.get('completed'); total=data.get('total')
+        if changed: stage_started=now; previous=stage; base=done or 0; log('Speaker',stage+' · '+str(data.get('device','')))
+        elapsed=now-stage_started
+        speed=(done-base)/elapsed if done is not None and done>base and elapsed>=.5 else None
+        state=dict(status='running',stage=stage,device=data.get('device',''),completed=done,total=total,percent=round(100*done/total,1) if total and done is not None else None,speed=round(speed,2) if speed else None,media_speed=round(speed*job.duration/total,2) if speed and total and total>1 else None,eta_seconds=round((total-done)/speed,1) if speed and total and done<total else None,stage_elapsed=elapsed,started_at=started,updated_at=time.time())
+        with _JOBS_LOCK:
+            check(); job.speaker=state
+            if changed or now-last_save>=.8 or done==total: _save_job(job); last_save=now
+    final={}
+    try:
+        check(); progress({'stage':'Releasing competing AI models','device':'Preparing'})
+        release_models(); am.release_ollama(); check()
+        captions=store().transcript(jid) or []
+        turns=diarize(Path(job.video_path),job.duration,check,progress=progress,num_speakers=job.num_speakers)
+        check()
+        # Keep chronological transcript IDs stable while the user is editing clips.
+        labeled=[{**seg,'speaker':speaker_for(seg['start'],seg['end'],turns)} for seg in captions]
+        with _JOBS_LOCK:
+            check(); store().save_transcript(jid,labeled)
+            final=dict(status='done',stage='Speaker identification complete',percent=100,speakers=len({t[2] for t in turns}),speed=round(job.duration/max(.001,time.time()-started),2),speed_unit='x real time')
+    except RenderCancelled: final=dict(status='skipped',stage='Speaker identification skipped')
+    except Exception as e:
+        final=dict(status='error',stage='Speaker identification failed',error=str(e)[:500]); _warning(jid,'Speaker diarization unavailable: '+str(e))
+    finally:
+        if developer_settings().release_after_job or final.get('status')!='done':
+            try: dia.release()
+            except Exception as exc: log('Speaker','Worker release: '+str(exc),'WARNING')
+        with _JOBS_LOCK:
+            job.speaker={**state,**final,'started_at':started,'finished_at':time.time(),'eta_seconds':None,'media_speed':None}; _save_job(job)
+            _SPEAKER_CANCEL.pop(jid,None)
+
+
+def skip_speaker(jid):
+    with _JOBS_LOCK:
+        job=get_job(jid)
+        if not job or job.speaker.get('status') not in ('pending','running','cancelling'): raise JobConflict('No active speaker task')
+        _SPEAKER_CANCEL.setdefault(jid,threading.Event()).set()
+        if job.status in _BUSY:
+            job.speaker={'status':'skipped','stage':'Speaker identification skipped'}
+        else: job.speaker={**job.speaker,'status':'cancelling','stage':'Skipping speaker identification'}
+        _save_job(job); return job
+
+
+def start_speaker(jid,num_speakers=None):
+    with _JOBS_LOCK:
+        job=get_job(jid); ensure_idle()
+        if not job or not job.authorized or not job.video_path or not Path(job.video_path).is_file() or not store().transcript(jid): raise ValueError('An authorized source and saved transcript are required.')
+        if job.status not in ('ready','done','partial'): raise JobConflict('Finish clip discovery first.')
+        job.num_speakers=num_speakers; job.speaker_diarization=True; job.speaker={'status':'pending','stage':'Starting speaker identification'}
+        _SPEAKER_CANCEL[jid]=threading.Event(); _save_job(job)
+        threading.Thread(target=_run_speaker_worker,args=(jid,),daemon=True).start(); return job
 
 def _editable(job):
     if job.status in _BUSY: raise JobConflict('Job is busy; wait or cancel before changing clips.')
@@ -354,7 +434,7 @@ def cancel_job(jid):
         job=get_job(jid)
         if not job:return None
         if jid not in _CANCEL or job.status not in _BUSY: raise JobConflict('No active job')
-        _CANCEL[jid].set(); job.status='cancelling'; job.message='Cancelling at next safe checkpoint...'; _save_job(job); return job
+        _CANCEL[jid].set(); _SPEAKER_CANCEL.setdefault(jid,threading.Event()).set(); job.status='cancelling'; job.message='Cancelling at next safe checkpoint...'; _save_job(job); return job
 
 def create_bundle(jid):
     with _JOBS_LOCK:
