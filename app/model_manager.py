@@ -5,6 +5,7 @@ from app.dev_settings import settings, log, MODELS, memory_info, gpu_info, CORES
 from app.process_utils import quiet_process_options
 from app import transcriber as tr
 from app import gpu_dependencies as gd
+from app import advanced_models as am, diarization as dia
 
 _LOCK=threading.RLock()
 _TASK={'status':'idle','stage':'Ready','model':'','error':'','started_at':None,'percent':None}
@@ -25,14 +26,21 @@ def inventory():
         try: tr.cached_model_path(name); installed=True
         except Exception: installed=False
         rows.append(dict(model=name,installed=installed,estimated_vram_mib=VRAM_EST[name],estimated_ram_gib=RAM_EST[name]))
-    return rows
+    return rows + am.inventory()
 
 def status():
-    return dict(task=task(),loaded=tr.loaded_models(),gpu_report=dict(_GPU_REPORT))
+    # Avoid taking the speaker worker lock while a long model load is in progress.
+    resident=tr.loaded_models()+am.loaded_ollama()
+    if not busy() and dia.loaded():resident.append(dict(model=am.SPEAKER,device='CPU',compute_type='resident'))
+    return dict(task=task(),loaded=resident,gpu_report=dict(_GPU_REPORT))
 
-def _download(name):
+def release_all():
+    tr.release_models(); dia.release(); am.release_ollama()
+
+
+def _download(name, force=False):
     # No arbitrary commands or paths accepted. HF download output is read in real time.
-    cmd=[sys.executable,'-u','-c','from huggingface_hub import snapshot_download; import sys; print(snapshot_download("Systran/faster-whisper-"+sys.argv[1], allow_patterns=["config.json","preprocessor_config.json","model.bin","tokenizer.json","vocabulary.*"]))',name]
+    cmd=[sys.executable,'-u','-c','from huggingface_hub import snapshot_download; import sys; print(snapshot_download("Systran/faster-whisper-"+sys.argv[1], allow_patterns=["config.json","preprocessor_config.json","model.bin","tokenizer.json","vocabulary.*"], force_download=sys.argv[2]=="1"))',name,str(int(force))]
     env={**os.environ,'HF_HUB_DISABLE_SYMLINKS_WARNING':'1','HF_HUB_DISABLE_PROGRESS_BARS':'0','HF_HUB_ETAG_TIMEOUT':'15','HF_HUB_DOWNLOAD_TIMEOUT':'60'}
     proc=subprocess.Popen(cmd,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding='utf-8',errors='replace',bufsize=1,env=env,**quiet_process_options())
     def reader():
@@ -52,15 +60,21 @@ def _download(name):
         proc.wait(); t.join(2)
         if proc.stdout: proc.stdout.close()
 
-def _run_gpu_command(cmd, timeout, source):
+def _run_gpu_command(cmd, timeout, source, *, env=None, cancellable=False):
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-        text=True, encoding='utf-8', errors='replace', bufsize=1, **quiet_process_options())
+        text=True, encoding='utf-8', errors='replace', bufsize=1, env=env, **quiet_process_options())
     def reader():
         for line in proc.stdout:
-            if line.strip(): log(source, line.strip())
+            if line.strip():
+                text=line.strip(); secret=(env or {}).get('HF_TOKEN','')
+                log(source,text.replace(secret,'[credential redacted]') if secret else text)
     t=threading.Thread(target=reader,daemon=True); t.start()
     try:
-        proc.wait(timeout=timeout)
+        started=time.monotonic()
+        while proc.poll() is None:
+            if cancellable and _CANCEL.wait(.2):raise InterruptedError('Download cancelled')
+            if not cancellable:time.sleep(.2)
+            if time.monotonic()-started>timeout:raise TimeoutError(f'{source} timed out')
         if proc.returncode:
             raise RuntimeError(f'{source} failed (exit {proc.returncode}); see Live logs')
     finally:
@@ -97,13 +111,32 @@ def _repair_gpu():
     log('GPU repair','Runtime checks passed. Run CUDA inference test to verify actual GPU operation.')
 
 
-def _worker(action,name):
+def _worker(action,name,token=""):
     try:
         log('Models',f'{action}: {name}')
-        if action=='download':
-            update(stage=f'Downloading {name} · see live transfer logs'); _download(name)
+        if name==am.OLLAMA and action in ('install','repair','download','refresh','preload','unload'):
+            if action=='unload':am.release_ollama(am.OLLAMA,strict=True)
+            elif action in ('install','repair'):am.ensure_ollama(_run_gpu_command,update,repair=action=='repair')
+            else:
+                if not (am.ollama_exe() or am.ollama_tags() is not None):raise RuntimeError('Install Ollama runtime first.')
+                am.ensure_ollama(_run_gpu_command,update)
+                if action=='preload':
+                    tr.release_models();dia.release();update(stage='Loading Qwen into Ollama memory');am.preload_ollama()
+                else:am.pull_ollama(_run_gpu_command,update)
+        elif name==am.SPEAKER and action in ('install','repair','download','refresh','preload','unload'):
+            if action=='unload':dia.release()
+            elif action=='preload':
+                tr.release_models();am.release_ollama();update(stage='Loading Community-1 on CPU');dia.preload()
+            elif action in ('install','repair'):
+                dia.release();am.install_speaker(_run_gpu_command,update,repair=action=='repair')
+            else:
+                dia.release();am.download_speaker(_run_gpu_command,update,token,force=action=='refresh')
+        elif action in ('download','refresh','repair'):
+            if action=='repair':tr.release_models()
+            update(stage=f'Downloading {name} · see live transfer logs'); _download(name,force=action=='repair')
         elif action=='preload':
             import numpy as np
+            dia.release();am.release_ollama()
             tr._STAGE.callback=lambda label:update(stage=label)
             try:
                 model,device=tr._get_whisper_model(name)
@@ -123,7 +156,7 @@ def _worker(action,name):
                 log('Models',f'Warm-up successful on {device}')
             finally: tr._STAGE.callback=None
         elif action=='release':
-            update(stage='Releasing loaded models'); tr.release_models()
+            update(stage='Releasing loaded models'); release_all()
         elif action=='repair_gpu':
             _repair_gpu()
         elif action=='cuda_test':
@@ -147,20 +180,25 @@ def _worker(action,name):
         update(status='done',stage=f'{action.capitalize()} complete',percent=100)
         log('Models',f'{action} complete')
     except Exception as exc:
-        if action=='preload': tr.release_models()
-        update(status='cancelled' if isinstance(exc,InterruptedError) else 'error',stage=str(exc),error=str(exc))
-        log('Models',exc,'ERROR')
+        if action=='preload':
+            tr.release_models();dia.release()
+            if name==am.OLLAMA:am.release_ollama(am.OLLAMA)
+        detail=str(exc).replace(token,'[credential redacted]') if token else str(exc)
+        update(status='cancelled' if isinstance(exc,InterruptedError) else 'error',stage=detail,error=detail)
+        log('Models',detail,'ERROR')
 
-def start(action,name):
-    if action not in ('download','preload','release','probe','repair_gpu','cuda_test') or name not in MODELS: raise ValueError('Invalid model operation')
+def start(action,name,token=''):
+    allowed=('download','refresh','repair','preload','release','probe','repair_gpu','cuda_test') if name in MODELS else ('download','refresh','repair','install','preload','unload') if name in (am.OLLAMA,am.SPEAKER) else ()
+    if action not in allowed:raise ValueError('Invalid model operation')
+    if token and (name!=am.SPEAKER or action not in ('download','refresh')):raise ValueError('Token only accepted for speaker downloads')
     with _LOCK:
         if busy(): raise ValueError('Developer task is already running')
         _CANCEL.clear(); update(status='running',stage=f'Preparing {action}',model=name,error='',started_at=time.time(),percent=None,action=action)
-        threading.Thread(target=_worker,args=(action,name),daemon=True).start()
+        threading.Thread(target=_worker,args=(action,name,token),daemon=True).start()
         return task()
 
 def cancel():
     with _LOCK:
-        if busy() and _TASK.get('action')=='download': _CANCEL.set(); update(stage='Cancelling download')
+        if busy() and _TASK.get('action') in ('download','refresh'): _CANCEL.set(); update(stage='Cancelling download')
         else: raise ValueError('Only model downloads can be interrupted safely; native model loading must finish')
     return task()

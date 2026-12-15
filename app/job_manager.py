@@ -10,7 +10,7 @@ from app.scorer import generate_candidate_clips, refine_clip_with_words
 from app.semantic import infer_profile, rerank
 from app.transcriber import is_whisper_available, transcribe_clip_range, transcribe_source, transcribe_ranges, release_models
 from app.dev_settings import settings as developer_settings, log
-from app import model_manager
+from app import model_manager, advanced_models as am
 from app.database import Store
 from app.intelligence import discover, merge_candidates, segments_for, clip_from_range
 from app.diarization import diarize, label_segments
@@ -145,7 +145,7 @@ def _run_analysis_worker(jid,req,local_path=None,local_title=None):
         analysis('Scanning audio energy',0,duration,'CPU · FFmpeg',52,56)
         energy=compute_audio_energy_curve(path,duration,progress=lambda d,t:analysis('Scanning audio energy',d,t,'CPU · FFmpeg',52,56),check_cancel=lambda:_check_cancel(jid))
         _check_cancel(jid); captions=info['captions']; profile=infer_profile(info['title'],captions) if req.content_type=='auto' else req.content_type
-        model=os.getenv('CLIPFORGE_OLLAMA_MODEL','').strip() if (req.use_semantic or req.ai_discovery) else ''
+        model=am.ollama_model() if (req.use_semantic or req.ai_discovery) else ''
         if req.ai_discovery and not model: _warning(jid,'AI discovery requires a configured local Ollama model; using heuristic candidates.')
         shortlist=None; ranges=[]
         if req.use_whisper:
@@ -174,7 +174,7 @@ def _run_analysis_worker(jid,req,local_path=None,local_title=None):
         if req.speaker_diarization and captions:
             try:
                 analysis('Identifying speakers',device='CPU · pyannote',low=83,high=85)
-                release_models()
+                release_models(); am.release_ollama()
                 turns=diarize(path,duration,lambda:_check_cancel(jid))
                 captions=label_segments(captions,turns)
             except RenderCancelled: raise
@@ -212,14 +212,14 @@ def _run_analysis_worker(jid,req,local_path=None,local_title=None):
         clips=clips[:req.max_clips]
         for rank,c in enumerate(clips,1): c.index=rank; c.preview_url=f'/api/jobs/{jid}/video#t={c.start},{c.end}'
         _check_cancel(jid)
-        if developer_settings().release_after_job: release_models()
+        if developer_settings().release_after_job: model_manager.release_all()
         _update_job(jid,clips=clips,status='ready',progress=100,analysis={**_JOBS[jid].analysis,'stage':'Analysis complete','device':_JOBS[jid].asr_device or 'CPU · scoring','eta_seconds':None,'percent':100,'finished_at':time.time()},message=f'Found {len(clips)} candidates. Review before rendering.')
     except Exception as e:
         cancelled=_CANCEL[jid].is_set() or isinstance(e,RenderCancelled)
         metrics=dict(_JOBS[jid].transfer)
         if metrics.get('phase') not in ('local','complete'):
             metrics.update(phase='stopped',speed_bps=None,eta_seconds=None)
-        if developer_settings().release_after_job: release_models()
+        if developer_settings().release_after_job: model_manager.release_all()
         _update_job(jid,status='cancelled' if cancelled else 'error',message='Analysis cancelled' if cancelled else f'Analysis failed: {e}',error=None if cancelled else str(e),transfer=metrics)
 
 def _editable(job):
@@ -335,14 +335,14 @@ def _run_render_worker(jid,ids,settings:RenderSettings):
                 log('Render',e,'ERROR')
                 with _JOBS_LOCK: c.render_status='error'; c.render_error=str(e); _save_job(job)
         write_metadata(job)
-        if developer_settings().release_after_job: release_models()
+        if developer_settings().release_after_job: model_manager.release_all()
         _update_job(jid,status='done' if success==total else 'partial' if success else 'error',progress=100,message=f'Finished {success}/{total} Shorts.',error='All renders failed; see individual errors.' if not success else None)
     except Exception as e:
         cancelled=_CANCEL[jid].is_set() or isinstance(e,RenderCancelled)
         with _JOBS_LOCK:
             for c in job.clips:
                 if c.render_status in ('queued','rendering'): c.render_status='cancelled' if cancelled else 'error'; c.render_error=str(e)
-        if developer_settings().release_after_job: release_models()
+        if developer_settings().release_after_job: model_manager.release_all()
         _update_job(jid,status='cancelled' if cancelled else 'error',message=str(e),error=None if cancelled else str(e))
 
 def write_metadata(job):

@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>YT ClipForge 4.0.0 — Viral Shorts Studio</title>
-  <link rel="stylesheet" href="/static/styles.css?v=400" />
+  <title>YT ClipForge 4.0.1 — Viral Shorts Studio</title>
+  <link rel="stylesheet" href="/static/styles.css?v=401" />
 </head>
 <body>
   <nav class="studio-nav" aria-label="Workspace navigation"><div><button id="studioTab" class="btn ghost sm nav-active">Studio</button><button id="developerTab" class="btn ghost sm">Developer</button></div><span id="resourceSummary">Local processing</span><button id="logsToggle" class="btn ghost sm" aria-expanded="false">Live logs ▴</button></nav>
@@ -13,7 +13,7 @@
       <div class="logo">CF</div>
       <div>
         <h1>YT ClipForge</h1>
-        <p class="subtitle">SHORTS STUDIO <span class="version">4.0.0</span></p>
+        <p class="subtitle">SHORTS STUDIO <span class="version">4.0.1</span></p>
       </div>
     </div>
 
@@ -215,7 +215,7 @@
       </section>
       <section class="panel dev-panel"><h3>Hardware monitor</h3><p class="panel-sub">VRAM is checked before new GPU model allocations.</p><div id="devHardware" class="hardware-details">Not queried yet.</div><button id="devProbe" class="btn ghost full">Retest CUDA &amp; encoders</button><h4>Encoder diagnostics</h4><pre id="devEncoderErrors" class="dev-pre">—</pre></section>
       <section class="panel dev-panel dev-models" id="gpuDependencyPanel"><div class="dev-heading"><div><h3>NVIDIA GPU dependencies</h3><p class="panel-sub">Inspect CUDA runtime wheels separately from the graphics driver and NVENC.</p></div></div><div id="gpuPackages">Checking installed packages…</div><div class="gpu-actions"><button id="devRepairGpu" class="btn primary">Install / repair missing GPU packages</button><button id="devCudaTest" class="btn ghost">Test actual CUDA inference</button></div><p class="panel-sub" id="gpuRepairNote">Explicit repair installs pinned NVIDIA wheels into this Python environment. Downloads can be large. No driver changes.</p><h4>CUDA diagnostics</h4><pre id="gpuDllReport" class="dev-pre">Run Retest CUDA &amp; encoders for individual DLL checks.</pre><p class="panel-sub" id="gpuInferenceReport">Actual inference: not tested.</p></section>
-      <section class="panel dev-panel dev-models"><div class="dev-heading"><div><h3>AI model manager</h3><p class="panel-sub">Models are downloaded only here; analysis loads installed models offline.</p></div><button id="devUnload" class="btn ghost">Release loaded models</button></div><div id="devModels">Checking local cache…</div><p class="panel-sub" id="devLoaded">Resident models: —</p><small>Preload warms the model on your saved device preference. Auto uses CPU if CUDA allocation fails. RAM/VRAM estimates are approximate.</small></section>
+      <section class="panel dev-panel dev-models"><div class="dev-heading"><div><h3>AI model manager</h3><p class="panel-sub">Models are downloaded only here; analysis loads installed models offline.</p></div><button id="devUnload" class="btn ghost">Release loaded models</button></div><div class="ai-access"><label class="field"><span>Community-1 Hugging Face read token (optional if already authenticated)</span><input id="speakerToken" type="password" autocomplete="off" placeholder="hf_… (used only for this download)" /></label><small>One-time access: accept the <a href="https://huggingface.co/pyannote/speaker-diarization-community-1" target="_blank" rel="noopener noreferrer">model terms</a> and create a <a href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener noreferrer">read token</a>. ClipForge does not save this token. Downloads and package installation may be large.</small></div><div id="devModels">Checking local cache…</div><p class="panel-sub" id="devLoaded">Resident models: —</p><small>Whisper uses your saved device preference. Qwen is managed by Ollama; Community-1 stays in a separate CPU worker until released. RAM/VRAM estimates are approximate. Refresh reuses valid cached files except Community-1, where refresh re-downloads weights.</small></section>
     </div>
   </main>
   <section id="logDrawer" class="log-drawer hidden" aria-label="Live diagnostic logs"><div class="log-head"><div><strong>Live logs</strong> <small>Read-only · local session</small></div><label><input type="checkbox" id="logFollow" checked/> Follow</label><button id="logCopy" class="btn ghost sm">Copy logs</button><button id="logClear" class="btn ghost sm">Clear view</button><button id="logClose" class="btn ghost sm">Close ▾</button></div><div id="logOutput" class="log-output" role="log" aria-live="off"></div></section>
@@ -260,7 +260,7 @@
       <div class="transfer-grid render-grid"><div><small>Batch</small><strong id="renderCount">—</strong></div><div><small>Encoder</small><strong id="renderEncoder">—</strong></div><div><small>Encoding speed</small><strong id="renderSpeed">—</strong></div><div><small>Current clip ETA</small><strong id="renderEta">—</strong></div></div>
     </div>
   </footer>
-  <script src="/static/app.js?v=400"></script>
-  <script src="/static/developer.js?v=400"></script>
+  <script src="/static/app.js?v=401"></script>
+  <script src="/static/developer.js?v=401"></script>
 </body>
 </html>

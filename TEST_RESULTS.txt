@@ -1,10 +1,14 @@
-YT ClipForge 4.0.0 verification
-Full suite: 51 passed, including Chromium and actual FFmpeg tests.
-Focused rerun after adding one new mocked integration test: 5 passed (4 repeated + 1 additional), 52 distinct tests passed.
-Python/JS syntax checked.
-Live Ollama, actual pyannote model inference, Windows CUDA/NVENC and online downloads not verified.
+YT ClipForge v4.0.1 verification
 
-FULL SUITE
+Python/JavaScript syntax checks passed.
+test_model_controls_and_token (test_advanced_model_ui.AdvancedModelUI.test_model_controls_and_token) ... ok
+test_download_token_only_in_environment (test_advanced_models.AdvancedModelsTests.test_download_token_only_in_environment) ... ok
+test_install_isolated_environment (test_advanced_models.AdvancedModelsTests.test_install_isolated_environment) ... ok
+test_ollama_download_and_preload (test_advanced_models.AdvancedModelsTests.test_ollama_download_and_preload) ... ok
+test_persistent_configuration (test_advanced_models.AdvancedModelsTests.test_persistent_configuration) ... ok
+test_release_all (test_advanced_models.AdvancedModelsTests.test_release_all) ... ok
+test_speaker_service_protocol (test_advanced_models.AdvancedModelsTests.test_speaker_service_protocol) ... ok
+test_worker_routes_and_validation (test_advanced_models.AdvancedModelsTests.test_worker_routes_and_validation) ... ok
 test_audio_stream_real_and_cancel (test_analysis_speed.AnalysisSpeedTests.test_audio_stream_real_and_cancel) ... ok
 test_cuda_inference_failure_cpu_retry_fast_beam (test_analysis_speed.AnalysisSpeedTests.test_cuda_inference_failure_cpu_retry_fast_beam) ... ok
 test_cuda_runtime_probe (test_analysis_speed.AnalysisSpeedTests.test_cuda_runtime_probe) ... ok
@@ -29,6 +33,7 @@ test_discovery_full_mode (test_intelligence.IntelligenceTest.test_discovery_full
 test_discovery_uses_validated_ids (test_intelligence.IntelligenceTest.test_discovery_uses_validated_ids) ... ok
 test_speaker_word_assignment (test_intelligence.IntelligenceTest.test_speaker_word_assignment) ... ok
 test_transcript_api_edit_and_persistence (test_intelligence.IntelligenceTest.test_transcript_api_edit_and_persistence) ... ok
+test_worker_discovery_and_speaker_persistence (test_intelligence.IntelligenceTest.test_worker_discovery_and_speaker_persistence) ... ok
 test_actual_probe_rejects_advertised_but_broken_gpu (test_performance.PerformanceTests.test_actual_probe_rejects_advertised_but_broken_gpu) ... ok
 test_failed_encoder_is_not_retried (test_performance.PerformanceTests.test_failed_encoder_is_not_retried) ... ok
 test_fast_720p_all_layouts_and_stage_reporting (test_performance.PerformanceTests.test_fast_720p_all_layouts_and_stage_reporting) ... ok
@@ -58,18 +63,8 @@ test_restart_recovery_and_no_new_json (test_workspace.WorkspaceTests.test_restar
 test_reuse_creates_independent_project_without_transfer (test_workspace.WorkspaceTests.test_reuse_creates_independent_project_without_transfer) ... ok
 
 ----------------------------------------------------------------------
-Ran 51 tests in 24.948s
+Ran 60 tests in 26.215s
 
 OK
 
-FOCUSED SUITE
-test_discovery_full_mode (test_intelligence.IntelligenceTest.test_discovery_full_mode) ... ok
-test_discovery_uses_validated_ids (test_intelligence.IntelligenceTest.test_discovery_uses_validated_ids) ... ok
-test_speaker_word_assignment (test_intelligence.IntelligenceTest.test_speaker_word_assignment) ... ok
-test_transcript_api_edit_and_persistence (test_intelligence.IntelligenceTest.test_transcript_api_edit_and_persistence) ... ok
-test_worker_discovery_and_speaker_persistence (test_intelligence.IntelligenceTest.test_worker_discovery_and_speaker_persistence) ... ok
-
-----------------------------------------------------------------------
-Ran 5 tests in 0.163s
-
-OK
+Limits: Windows WinGet installer, live Hugging Face weight downloads, physical GPU inference and live Ollama/pyannote inference were not executed. New model operations tested using mocks; Chromium controls and existing real FFmpeg tests executed.

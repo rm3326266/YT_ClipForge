@@ -120,37 +120,23 @@ Rendering exposes the current stage, actual encoder, encoding speed and encoding
 
 ## Optional semantic AI (local Ollama)
 
-Install Ollama and start a local model that supports JSON output. Set the actual installed model name before launching. Example PowerShell:
-
-```powershell
-$env:CLIPFORGE_OLLAMA_MODEL = 'qwen2.5:3b'
-.\launch.bat
-```
-
-The app sends candidate excerpts to the local server at 127.0.0.1:11434. No cloud API key is needed. If unavailable it falls back to heuristic scoring and shows a warning. It reranks candidate excerpts; it does not scan the entire video with a multimodal model or guarantee accurate titles. Review all AI metadata. The model must be installed separately and the local Ollama integration has not been tested against a live model in this environment.
+Open **Developer → AI model manager**. No PowerShell commands are needed for the supported models.
 
 ## v4.0 AI intelligence
 
 ### Discovery and custom prompts
 
-Install and start Ollama, then pull a suitable small model (for example `ollama pull qwen2.5:3b`). In PowerShell, set `$env:CLIPFORGE_OLLAMA_MODEL = 'qwen2.5:3b'` and run `.\launch.bat`. Select **AI candidate discovery** to discover new ranges; **Local AI if configured** enables semantic reranking. The prompt field applies to either enabled AI mode. For example, enter `Prefer self-contained explanations of technology, avoid introductory chatter`. Discovery uses overlapping transcript windows, requests segment IDs rather than arbitrary timestamps, and rejects invalid or overly overlapping candidates. Both modes are optional; failed requests fall back to existing candidates. One Ollama request can take up to 90 seconds before a cancellation checkpoint. AI discovery requires more time than Fast mode. Scores remain estimates rather than predictions of actual view counts.
+1. In the Qwen2.5 3B row, click **Install / start runtime**. On Windows this uses WinGet (Windows App Installer) to install the official Ollama package, then starts the local service. Existing installations are detected. On other platforms only an existing Ollama installation is supported.
+2. Click **Download model** (or **Refresh cache** if already downloaded). This registers Qwen2.5 3B as the default ClipForge AI model and persists that setting under `data/models`. **Preload** keeps the model in Ollama memory; **Unload** releases it. Ollama chooses CPU/GPU placement. Repair runtime reinstalls the Windows Ollama package; refreshing the cache asks Ollama to pull and verify available layers.
+3. In Studio enable **AI candidate discovery** or **Local AI if configured**. Enter an optional custom prompt. Discovery uses validated segment IDs and rejects overlapping or invalid candidates. Both features are optional; failures fall back to heuristic selection. No source video or transcript is sent to an external AI provider by this integration.
 
 ### Speaker diarization (optional)
 
-The default application works without this feature. For speakers, install the optional dependencies in your existing Python 3.12 virtual environment (back up the environment first):
+1. Click **Install dependencies** in the Community-1 row. This creates `data/models/speaker-env`, a separate virtual environment, and installs CPU PyTorch and pyannote. It does not change the main Whisper environment. Repair reinstalls the speaker runtime packages. Packages can be large; do not close the app during installation.
+2. Accept the terms on the official [Community-1 model page](https://huggingface.co/pyannote/speaker-diarization-community-1). Create a Hugging Face read token with access to the model, paste it into the masked field in Developer, and click **Download model**. The token is passed to the download subprocess only; ClipForge does not persist it. If already authenticated, the field may be left blank. Use **Refresh cache** to force a fresh download of weights.
+3. **Preload** starts a resident, isolated CPU speaker worker. It is reused during speaker analysis; **Unload** closes it. Enable **Identify speakers** in Studio. Full transcription produces the most complete labels. Inference is local, with hub access and pyannote telemetry disabled. Labels represent anonymous speakers, not identities. Long recordings may consume significant RAM/time.
 
-```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements-diarization.txt
-```
-
-Follow the official [Community-1 local/offline setup](https://huggingface.co/pyannote/speaker-diarization-community-1) to accept the model terms and obtain the complete local model folder, including weights. Then:
-
-```powershell
-$env:CLIPFORGE_DIARIZATION_MODEL = 'C:\Models\pyannote-speaker-diarization-community-1'
-.\launch.bat
-```
-
-Check **Identify speakers** before importing or reanalyzing a video. Full transcription provides the most complete labels. CPU inference runs in a separate cancellable Python subprocess; model weights are not included. The workflow extracts audio locally and labels transcript words by overlap with anonymous speaker turns. No voice identity lookup or automatic active-speaker crop is performed. Speaker labels are estimates, particularly for overlapping voices, music and poor audio. Long recordings may require significant RAM/time. If setup fails, the existing unlabeled transcript remains available and the job reports a warning. Optional pyannote/PyTorch installation and real inference were not tested in this release environment; check the official dependency compatibility before installing. The worker disables Hugging Face hub access and pyannote telemetry during inference.
+All supported model operations are explicit, serialized with jobs, and report stages and live logs. Download cancellation is best-effort; native loads and package installation cannot be safely cancelled. **Release loaded models** releases Whisper, the speaker worker, and the configured Ollama model; **Release model memory after jobs** applies to these integrations. Existing startup preload checkbox still refers to Whisper. Refresh hardware & models rechecks availability. Existing environment-variable overrides are retained for advanced users; they take precedence over managed defaults. If a manually configured speaker path is used, its runtime must be installed in the main environment. No model weights are bundled, and the Windows installer, real model downloads and model inference require testing on the target system.
 
 ### Search and transcript editing
 

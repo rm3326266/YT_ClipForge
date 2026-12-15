@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.0.1 — Developer model manager
+
+- Managed Qwen2.5 3B and Community-1 runtime installation, repair, download, cache refresh, preload and unload.
+- Isolated CPU speaker environment and reusable worker; release-after-job applies to all managed AI models.
+- Persistent managed model configuration; one-time Hugging Face authorization remains necessary.
+- Existing Whisper model cache repair and hardware controls retained. No SQLite schema changes.
+
 ## 4.0.0 — AI intelligence
 
 - Optional local transcript-driven Ollama candidate discovery and custom analysis prompts.

@@ -4,7 +4,7 @@
 
 ClipForge analyzes long-form videos, ranks promising moments, lets you approve clips in batches, and renders captioned vertical MP4s. Built with Python, FastAPI, vanilla JavaScript, Faster-Whisper, OpenCV and FFmpeg.
 
-**Version:** 4.0.0 · Windows-first · Local desktop application
+**Version:** 4.0.1 · Windows-first · Local desktop application
 
 ## Features
 
@@ -15,6 +15,10 @@ ClipForge analyzes long-form videos, ranks promising moments, lets you approve c
 - 720p/1080p exports, individual downloads and batch ZIP export.
 - CUDA Whisper inference where available; verified NVIDIA NVENC, Intel Quick Sync and CPU encoder selection with fallback.
 - Persistent bottom progress dock, stage-specific throughput and ETA where measurable, cancellation and automatic control locking. Video players are preserved across active render polls.
+
+## New in v4.0.1 — Developer AI model manager
+
+Install/start/repair Ollama via WinGet, download/refresh Qwen2.5 3B, install an isolated CPU speaker runtime, download Community-1, preload and unload models from Developer. No manual environment variables needed for managed defaults. Community-1 requires one-time Hugging Face access approval and a read token; models and optional dependencies are downloaded on demand. See the user guide for platform limitations.
 
 ## New in v4.0.0 — AI intelligence
 
@@ -110,7 +114,7 @@ setup.bat                 Windows dependency setup
 launch.bat                Windows launcher
 publish.py                Optional authorized YouTube publishing CLI
 requirements*.txt         Core and optional dependencies
-TEST_RESULTS.txt          Recorded verification from release 4.0.0
+TEST_RESULTS.txt          Recorded verification from release 4.0.1
 CHANGELOG.md              Version history
 ```
 

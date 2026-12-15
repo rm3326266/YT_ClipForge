@@ -9,11 +9,12 @@ from app.config import CONTENT_PROFILES, EXPORTS_DIR, DOWNLOADS_DIR, FILTER_PRES
 from app.job_manager import batch_update_status, create_analysis_job, get_job, load_all_jobs, start_render_job, update_clip, cancel_job, create_bundle, JobConflict, _JOBS_LOCK, _save_job, _editable, write_metadata, store
 from app.models import AnalyzeRequest, BatchStatusRequest, ClipUpdateRequest, RenderRequest, TranscriptClipRequest
 from app.intelligence import find_segments, segments_for, clip_from_range
+from app import advanced_models as am
 from app.transcriber import is_whisper_available
 from app.hardware import available_encoders
 from pydantic import BaseModel, Field
 STATIC_DIR=Path(__file__).resolve().parent/'static'
-app=FastAPI(title='YT ClipForge',version='4.0.0')
+app=FastAPI(title='YT ClipForge',version='4.0.1')
 app.mount('/static',StaticFiles(directory=str(STATIC_DIR)),name='static')
 
 @app.middleware('http')
@@ -73,7 +74,7 @@ def system_info():
     try: exe=get_ffmpeg_exe(); ok=True
     except Exception: exe=''; ok=False
     encoders=available_encoders(exe) if ok else {}
-    return dict(encoders=encoders,has_gpu=has_nvidia_gpu(),has_nvenc=encoders.get('h264_nvenc',{}).get('ok',False),ffmpeg_ok=ok,whisper_available=is_whisper_available(),semantic_model=os.getenv('CLIPFORGE_OLLAMA_MODEL',''),diarization_configured=bool(os.getenv('CLIPFORGE_DIARIZATION_MODEL','').strip()),presets=[dict(key=p.key,label=p.label,description=p.description) for p in FILTER_PRESETS.values()],content_profiles=CONTENT_PROFILES)
+    return dict(encoders=encoders,has_gpu=has_nvidia_gpu(),has_nvenc=encoders.get('h264_nvenc',{}).get('ok',False),ffmpeg_ok=ok,whisper_available=is_whisper_available(),semantic_model=am.ollama_model(),diarization_configured=bool(am.speaker_path()),presets=[dict(key=p.key,label=p.label,description=p.description) for p in FILTER_PRESETS.values()],content_profiles=CONTENT_PROFILES)
 
 @app.get('/api/jobs')
 def list_jobs(): return [j.model_dump() for j in load_all_jobs()[:15]]
@@ -240,6 +241,9 @@ def developer_info():
 @app.get('/api/developer/models')
 def developer_models(): return mm.inventory()
 
+@app.get('/api/developer/ai-config')
+def ai_config(): return dict(semantic_model=am.ollama_model(),diarization_configured=bool(am.speaker_path()))
+
 @app.get('/api/developer/status')
 def developer_status(): return dict(settings=ds.settings().model_dump(),cores=ds.CORES,**mm.status())
 
@@ -249,17 +253,18 @@ def developer_logs(after:int=0): return ds.logs(after)
 @app.put('/api/developer/settings')
 def developer_settings(req:ds.DeveloperSettings):
     with _JOBS_LOCK:
-        ensure_idle(); tr.release_models(); tr._CUDA_WORKS=None; ds.save_settings(req)
+        ensure_idle(); mm.release_all(); tr._CUDA_WORKS=None; ds.save_settings(req)
     return req.model_dump()
 
 class ModelAction(BaseModel):
-    action: Literal['download','preload','release','probe','repair_gpu','cuda_test']
-    model: Literal['tiny','base','small','medium']
+    action: Literal['download','refresh','repair','install','preload','unload','release','probe','repair_gpu','cuda_test']
+    model: Literal['tiny','base','small','medium','qwen2.5:3b','community-1']
+    token: str = Field(default='',max_length=256,repr=False)
 
 @app.post('/api/developer/action')
 def developer_action(req:ModelAction):
     with _JOBS_LOCK:
-        ensure_idle(); return mm.start(req.action,req.model)
+        ensure_idle(); return mm.start(req.action,req.model,req.token)
 
 @app.post('/api/developer/cancel')
 def developer_cancel(): return mm.cancel()
@@ -268,7 +273,7 @@ def developer_cancel(): return mm.cancel()
 def developer_startup():
     ds.install_library_logs()
     load_all_jobs()
-    ds.log('System','ClipForge 4.0.0 started')
+    ds.log('System','ClipForge 4.0.1 started')
     cfg=ds.settings()
     if cfg.preload_on_start:
         with _JOBS_LOCK: mm.start('preload',cfg.model)
