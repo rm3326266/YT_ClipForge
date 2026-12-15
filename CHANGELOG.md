@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.5.0 — Persistent project workspace
+- SQLite persistence with automatic non-destructive legacy migration and interrupted-job recovery.
+- Searchable project dashboard with status filters, progress, clip counts, and rename/open actions.
+- Persistent cached video library with missing-file detection and new-project reuse.
+- Existing analysis, editing, rendering, and developer tools remain in place.
+- Added workspace API and migration regression tests.
+
 ## 3.4.1 — GPU dependency manager
 - Individual NVIDIA wheel and DLL inventory, explicit targeted repair, pip dependency checks and live installation logs.
 - Recursive NVIDIA DLL directory discovery and fresh diagnostics.

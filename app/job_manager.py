@@ -11,6 +11,7 @@ from app.semantic import infer_profile, rerank
 from app.transcriber import is_whisper_available, transcribe_clip_range, transcribe_source, transcribe_ranges, release_models
 from app.dev_settings import settings as developer_settings, log
 from app import model_manager
+from app.database import Store
 
 _JOBS_LOCK = threading.RLock()
 _JOBS: dict[str, VideoJob] = {}
@@ -20,6 +21,7 @@ _BUSY={'queued','downloading','analyzing','rendering','cancelling'}
 class JobConflict(ValueError): pass
 
 def ensure_idle():
+    load_all_jobs()
     if model_manager.busy() or any(j.status in _BUSY for j in _JOBS.values()): raise JobConflict("Another job or developer task is active.")
 
 def _job_file(job_id):
@@ -33,10 +35,13 @@ def atomic_write(path, text):
         temp.write_text(text,encoding='utf-8'); os.replace(temp,path)
     finally: temp.unlink(missing_ok=True)
 
-def _save_job(job): atomic_write(_job_file(job.job_id),job.model_dump_json(indent=2))
+def store(): return Store(JOBS_DIR)
 
-def _recover(path):
-    job=VideoJob.model_validate_json(path.read_text(encoding='utf-8'))
+def _save_job(job):
+    _job_file(job.job_id)  # validate identifier for legacy paths and exports
+    store().save(job)
+
+def _recover(job):
     if job.status in _BUSY:
         job.status='interrupted'; job.message='Interrupted by previous shutdown. Retry rendering or re-import.'
         for c in job.clips:
@@ -46,16 +51,23 @@ def _recover(path):
 
 def get_job(job_id):
     with _JOBS_LOCK:
-        path=_job_file(job_id)
-        if job_id not in _JOBS and path.exists(): _JOBS[job_id]=_recover(path)
+        _job_file(job_id)
+        if job_id not in _JOBS:
+            db=store(); job=db.load(job_id)
+            if job is None:
+                db.migrate(); job=db.load(job_id)
+            if job is not None: _JOBS[job_id]=_recover(job)
         return _JOBS.get(job_id)
 
 def load_all_jobs():
     with _JOBS_LOCK:
-        for path in JOBS_DIR.glob('*.json'):
-            try: get_job(path.stem)
-            except (ValueError,OSError): continue
-        return sorted(_JOBS.values(),key=lambda j:_job_file(j.job_id).stat().st_mtime,reverse=True)
+        db=store(); db.migrate()
+        ids=db.ids()
+        for jid in ids:
+            if jid not in _JOBS:
+                job=db.load(jid)
+                if job is not None: _JOBS[jid]=_recover(job)
+        return [_JOBS[jid] for jid in ids if jid in _JOBS]
 
 def _update_job(job_id, **fields):
     with _JOBS_LOCK:
@@ -156,7 +168,7 @@ def _run_analysis_worker(jid,req,local_path=None,local_title=None):
         profile=infer_profile(info['title'],captions) if req.content_type=='auto' else req.content_type
         analysis('Ranking candidate clips',device='CPU',low=82,high=85)
         _update_job(jid,content_type=profile)
-        atomic_write(_job_file(jid).with_suffix('.transcript'),json.dumps(captions,ensure_ascii=False))
+        store().save_transcript(jid,captions)
         if shortlist is not None:
             from app.models import WordTiming
             from app.scorer import HOOK_PATTERNS
@@ -207,10 +219,10 @@ def update_clip(job_id,clip_id,patch: ClipUpdateRequest):
             clip.start,clip.end,clip.duration=start,end,end-start
             clip.preview_url=f'/api/jobs/{job_id}/video#t={start},{end}'
             from app.models import WordTiming
-            path=_job_file(job_id).with_suffix('.transcript')
+            transcript=store().transcript(job_id)
             covered=job.full_transcript_ready or any(a<=start and end<=b for a,b in job.transcript_ranges)
-            if path.exists() and (covered or not job.use_whisper):
-                segs=[s for s in json.loads(path.read_text(encoding='utf-8')) if s['end']>start and s['start']<end]
+            if transcript is not None and (covered or not job.use_whisper):
+                segs=[s for s in transcript if s['end']>start and s['start']<end]
                 clip.words=[WordTiming(**w) for s in segs for w in s.get('words',[]) if w['end']>start and w['start']<end]
                 clip.transcript_preview=' '.join(s['text'] for s in segs)[:420]
             else: clip.words=[]; clip.transcript_preview=''

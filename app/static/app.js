@@ -11,6 +11,7 @@ const state = {
   cancelling: false,
   loadingProject: false,
   devBusy: false,
+  hubMode: "projects", hubProjects: [], hubVideos: [], hubRequest: 0,
 };
 
 const els = {
@@ -112,7 +113,10 @@ async function loadRecentJobs() {
       opt.textContent = `${j.title.slice(0, 42)} (${j.clips.length} clips)`;
       els.recentJobs.appendChild(opt);
     }
-    els.recentJobs.value = previous; 
+    els.recentJobs.value = previous;
+    if(document.getElementById("projectHub").open) refreshHub();
+    const active=jobs.find(j=>busyStatuses.includes(j.status));
+    if(active&&!state.currentJob&&!state.starting&&!state.loadingProject){renderJob(active);startPolling(active.job_id);} 
   } catch (err) {
     console.error(err);
   }
@@ -181,6 +185,7 @@ function sourceControls(){
   els.acceptTopBtn.disabled=busy||!clips.some(c=>c.score>=80&&c.status!=="accepted");
   document.querySelectorAll("#filterTabs button,#clipsGrid button,#clipsGrid input").forEach(el=>el.disabled=busy);
   document.querySelectorAll("#clipsGrid a[download]").forEach(el=>{el.tabIndex=busy?-1:0;el.setAttribute("aria-disabled",String(busy));});
+  updateHubControls();
   if(window.updateDeveloperControls)window.updateDeveloperControls();
   document.getElementById("cancelBtn").disabled=state.cancelling||job?.status==="cancelling"||(!state.upload&&!isBusy());
 }
@@ -251,6 +256,7 @@ function getVisibleClips(job) {
 
 function renderJob(job, polling = false) {
   state.currentJob = job;
+  if(job){const card=state.hubProjects.find(p=>p.job_id===job.job_id);if(card){Object.assign(card,{status:job.status,progress:job.progress,message:job.message,clip_count:job.clips?.length||0,accepted_count:job.clips?.filter(c=>c.status==="accepted").length||0,exported_count:job.clips?.filter(c=>c.render_status==="done").length||0});if(document.getElementById("projectHub").open)renderHub();}}
   updateBanner(job);
 
   if (!job || !job.clips || job.clips.length === 0) {
@@ -562,14 +568,15 @@ els.analyzeBtn.onclick = async () => {
   } finally {state.starting=false; sourceControls();}
 };
 
-els.recentJobs.onchange = async () => {
-  const jid=els.recentJobs.value;if(!jid||locked())return;
+async function openProject(jid) {
+  if(!jid||locked())return;
   state.loadingProject=true;sourceControls();startMessage("OPENING PROJECT","Loading saved clips…");
   state.selectedIds.clear();state.viewExported.clear();
   if(state.pollTimer)clearInterval(state.pollTimer);state.pollTimer=null;
   try{const job=await api(`/api/jobs/${jid}`);renderJob(job);if(isBusy())startPolling(jid);}
   catch(e){showError(e.message);}finally{state.loadingProject=false;sourceControls();}
-};
+}
+els.recentJobs.onchange=()=>openProject(els.recentJobs.value);
 
 els.filterTabs.onclick = (e) => {
   const btn = e.target.closest(".tab");
@@ -707,6 +714,51 @@ document.getElementById("cancelBtn").onclick=async()=>{
 };
 document.getElementById("bundleBtn").onclick=()=>{if(state.currentJob&&!locked())window.location.href=`/api/jobs/${state.currentJob.job_id}/bundle`;};
 window.addEventListener("unhandledrejection",e=>{e.preventDefault();alert(e.reason?.message||String(e.reason));});
+const busyStatuses=["queued","downloading","analyzing","rendering","cancelling"];
+const hub=id=>document.getElementById(id);
+function updateHubControls(){
+  const busy=locked();
+  document.querySelectorAll("#hubItems button[data-mutate]").forEach(el=>el.disabled=busy||el.dataset.unavailable==="true"||(el.dataset.mutate==="reuse"&&!hub("rights").checked));
+}
+function hubText(parent,tag,text,cls){const el=document.createElement(tag);el.textContent=text;if(cls)el.className=cls;parent.append(el);return el;}
+function hubButton(parent,label,action,kind,unavailable=false){const el=hubText(parent,"button",label,"btn ghost sm");el.type="button";el.dataset.mutate=kind;el.dataset.unavailable=String(unavailable);el.onclick=action;return el;}
+function renderHub(){
+  const projects=state.hubMode==="projects", q=hub("hubSearch").value.trim().toLowerCase(), filter=hub("hubStatus").value;
+  hub("projectsView").setAttribute("aria-pressed",String(projects));hub("libraryView").setAttribute("aria-pressed",String(!projects));hub("hubStatus").hidden=!projects;
+  const all=projects?state.hubProjects:state.hubVideos;
+  const items=all.filter(x=>`${x.name||""} ${x.title||""} ${x.channel||""}`.toLowerCase().includes(q)&&(!projects||filter==="all"||(filter==="active"?busyStatuses.includes(x.status):x.status===filter)));
+  hub("hubCount").textContent=`${state.hubProjects.length} projects · ${state.hubVideos.length} videos`;
+  const root=hub("hubItems");root.replaceChildren();
+  if(!items.length)hubText(root,"p",all.length?"No matching results.":projects?"No projects yet. Import a video to begin.":"No cached sources yet.","panel-sub");
+  for(const x of items){
+    const card=document.createElement("article");card.className="hub-card";root.append(card);
+    hubText(card,"h3",projects?x.name:x.title);
+    if(projects&&x.name!==x.title)hubText(card,"p",x.title,"panel-sub");
+    hubText(card,"span",projects?x.status.replaceAll("_"," "):x.available?"Available":"File missing",`hub-state ${projects?x.status:x.available?"ready":"error"}`);
+    hubText(card,"p",projects?`${fmtTime(x.duration)} · ${x.clip_count} clips · ${x.accepted_count} accepted · ${x.exported_count} exported`:`${fmtTime(x.duration)} · ${x.project_count} projects · ${x.channel||"Local source"}`,"panel-sub");
+    if(projects){const bar=document.createElement("progress");bar.max=100;bar.value=x.progress||0;bar.setAttribute("aria-label","Project progress");card.append(bar);hubText(card,"p",`${x.progress}% · ${x.message||""}`,"hub-detail");if(!x.source_available)hubText(card,"p","Source unavailable or not yet imported.","hub-detail");}
+    const actions=document.createElement("div");actions.className="hub-actions";card.append(actions);
+    if(projects){hubButton(actions,"Open project",()=>openProject(x.job_id),"open");hubButton(actions,"Rename",async()=>{if(locked())return;const name=prompt("Project name",x.name);if(name===null)return;try{await api(`/api/projects/${x.job_id}`,{method:"PATCH",body:JSON.stringify({name})});await refreshHub();}catch(e){hub("hubMessage").textContent=e.message;}},"rename");}
+    else hubButton(actions,"New project from video",()=>reuseVideo(x.id),"reuse",!x.available);
+  }
+  updateHubControls();
+}
+async function refreshHub(){
+  const request=++state.hubRequest;
+  try{const [projects,videos]=await Promise.all([api("/api/projects"),api("/api/library")]);if(request!==state.hubRequest)return;if(!Array.isArray(projects)||!Array.isArray(videos))throw new Error("Unexpected library response");state.hubProjects=projects;state.hubVideos=videos;hub("hubMessage").textContent="Open a saved project or confirm source rights above to reuse a cached video.";renderHub();}
+  catch(e){if(request===state.hubRequest)hub("hubMessage").textContent=`Could not load workspace: ${e.message}`;}
+}
+async function reuseVideo(id){
+  if(locked()||!hub("rights").checked)return;
+  state.starting=true;sourceControls();startMessage("STARTING ANALYSIS","Reusing cached video…");
+  try{const job=await api(`/api/library/${id}/analyze`,{method:"POST",body:JSON.stringify(analysisOptions())});state.selectedIds.clear();state.viewExported.clear();renderJob(job);startPolling(job.job_id);refreshHub();}
+  catch(e){showError(e.message);}finally{state.starting=false;sourceControls();}
+}
+hub("projectHub").addEventListener("toggle",()=>{if(hub("projectHub").open)refreshHub();});
+hub("projectsView").onclick=()=>{state.hubMode="projects";renderHub();};
+hub("libraryView").onclick=()=>{state.hubMode="library";renderHub();};
+hub("hubSearch").oninput=renderHub;hub("hubStatus").onchange=renderHub;hub("hubRefresh").onclick=refreshHub;
+
 initSystem().finally(sourceControls); loadRecentJobs();
 els.urlInput.addEventListener("input",sourceControls);
 for(const id of ["rights","whisper"])document.getElementById(id).addEventListener("change",sourceControls);

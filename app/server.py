@@ -6,13 +6,13 @@ from fastapi import FastAPI, HTTPException, Request, UploadFile, File, Form
 from fastapi.responses import HTMLResponse, FileResponse, StreamingResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from app.config import CONTENT_PROFILES, EXPORTS_DIR, DOWNLOADS_DIR, FILTER_PRESETS, get_ffmpeg_exe, has_nvidia_gpu, has_nvenc
-from app.job_manager import batch_update_status, create_analysis_job, get_job, load_all_jobs, start_render_job, update_clip, cancel_job, create_bundle, JobConflict, _JOBS_LOCK, _save_job, _editable, write_metadata
+from app.job_manager import batch_update_status, create_analysis_job, get_job, load_all_jobs, start_render_job, update_clip, cancel_job, create_bundle, JobConflict, _JOBS_LOCK, _save_job, _editable, write_metadata, store
 from app.models import AnalyzeRequest, BatchStatusRequest, ClipUpdateRequest, RenderRequest
 from app.transcriber import is_whisper_available
 from app.hardware import available_encoders
 from pydantic import BaseModel, Field
 STATIC_DIR=Path(__file__).resolve().parent/'static'
-app=FastAPI(title='YT ClipForge')
+app=FastAPI(title='YT ClipForge',version='3.5.0')
 app.mount('/static',StaticFiles(directory=str(STATIC_DIR)),name='static')
 
 @app.middleware('http')
@@ -76,6 +76,43 @@ def system_info():
 
 @app.get('/api/jobs')
 def list_jobs(): return [j.model_dump() for j in load_all_jobs()[:15]]
+
+# Project and video library API; existing job endpoints remain compatible.
+@app.get('/api/projects')
+def list_projects():
+    with _JOBS_LOCK:
+        load_all_jobs()
+        return store().projects()
+
+class ProjectRename(BaseModel):
+    name: str = Field(min_length=1,max_length=120)
+
+@app.patch('/api/projects/{job_id}')
+def rename_project(job_id:str, req:ProjectRename):
+    with _JOBS_LOCK:
+        _editable(_required(job_id))
+        name=req.name.strip()
+        if not name: raise ValueError('Project name cannot be empty')
+        store().rename(job_id,name)
+        return {'job_id':job_id,'name':name}
+
+@app.get('/api/library')
+def video_library():
+    with _JOBS_LOCK:
+        load_all_jobs()
+        return store().videos()
+
+@app.post('/api/library/{video_id}/analyze')
+def analyze_library_video(video_id:int,req:AnalyzeRequest):
+    if not req.authorized: raise ValueError('Confirm source rights before reusing a video.')
+    with _JOBS_LOCK:
+        load_all_jobs(); video=store().video(video_id)
+        if video is None or not Path(video['path']).is_file():
+            raise HTTPException(404,'Library media is missing. Import the original video again.')
+        preflight_model(req)
+        # Reanalysis reads the cached source without copying or downloading it.
+        req=req.model_copy(update={'url':''})
+        return create_analysis_job(req,Path(video['path']),video['title']).model_dump()
 
 @app.post('/api/jobs/analyze')
 def analyze_url(req:AnalyzeRequest):
@@ -198,7 +235,8 @@ def developer_cancel(): return mm.cancel()
 @app.on_event('startup')
 def developer_startup():
     ds.install_library_logs()
-    ds.log('System','ClipForge 3.4.1 started')
+    load_all_jobs()
+    ds.log('System','ClipForge 3.5.0 started')
     cfg=ds.settings()
     if cfg.preload_on_start:
         with _JOBS_LOCK: mm.start('preload',cfg.model)

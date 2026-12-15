@@ -4,7 +4,7 @@
 
 ClipForge analyzes long-form videos, ranks promising moments, lets you approve clips in batches, and renders captioned vertical MP4s. Built with Python, FastAPI, vanilla JavaScript, Faster-Whisper, OpenCV and FFmpeg.
 
-**Version:** 3.4.1 · Windows-first · Local desktop application
+**Version:** 3.5.0 · Windows-first · Local desktop application
 
 ## Features
 
@@ -75,6 +75,19 @@ Verify actual inference, not just library detection:
 
 `Device: cuda` plus successful inference confirms the synthetic test. Install Small in Developer before running this test. Analysis never intentionally downloads model weights. CPU fallback is available. NVENC requires a functioning driver-provided encoding library; installing Python CUDA packages does not repair a missing NVENC DLL. Intel QSV is an alternative when available. See [Faster-Whisper](https://github.com/SYSTRAN/faster-whisper) for runtime requirements.
 
+## 3.5.0 — Persistent workspace
+
+Open **Projects & Video Library** in Studio to browse all saved projects, filter by processing status, search by project/source title, rename a project, and reopen its existing clips. The Video library lists cached source files, reports missing media, and can start a new analysis using a saved source without another download or upload. Confirm your source rights and select analysis settings before reuse. Reanalysis creates a separate project, treating the cached file as a local source; original YouTube replay heatmaps are not reused.
+
+### Upgrade from 3.4.1
+
+1. Close ClipForge and the publishing CLI. Back up the entire existing folder, especially `data/` and `exports/`.
+2. Extract this release and copy its source files over your existing installation **at the same location**, retaining `data/`, `exports/` and `.venv/`. Old records use absolute media paths; moving them may require reimporting files.
+3. Start `launch.bat` (or `python main.py --web`). SQLite is included in Python; no extra database package is needed.
+4. Legacy `data/jobs/*.json` and `.transcript` files are imported automatically into `data/clipforge.sqlite3`. Original files are not removed or updated. Malformed legacy records are skipped with warnings. New changes are stored only in SQLite, so a downgrade will not see changes made in 3.5.
+
+The database uses schema version 1, WAL journaling, foreign keys and transactions. Projects, source metadata, clips (including rendering status), and source transcripts are persisted. Media stays in the existing downloads/exports folders. Close the application before copying the database for backups, and keep the media folders with it. Run a single instance; parallel analysis/render jobs are intentionally not enabled. Settings/model cache and export metadata retain their original formats.
+
 ## Project structure
 
 ```text
@@ -87,7 +100,7 @@ setup.bat                 Windows dependency setup
 launch.bat                Windows launcher
 publish.py                Optional authorized YouTube publishing CLI
 requirements*.txt         Core and optional dependencies
-TEST_RESULTS.txt          Recorded verification from release 3.4.1
+TEST_RESULTS.txt          Recorded verification from release 3.5.0
 CHANGELOG.md              Version history
 ```
 

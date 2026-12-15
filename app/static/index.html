@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>YT ClipForge 3.4.1 — Viral Shorts Studio</title>
-  <link rel="stylesheet" href="/static/styles.css?v=341" />
+  <title>YT ClipForge 3.5.0 — Viral Shorts Studio</title>
+  <link rel="stylesheet" href="/static/styles.css?v=350" />
 </head>
 <body>
   <nav class="studio-nav" aria-label="Workspace navigation"><div><button id="studioTab" class="btn ghost sm nav-active">Studio</button><button id="developerTab" class="btn ghost sm">Developer</button></div><span id="resourceSummary">Local processing</span><button id="logsToggle" class="btn ghost sm" aria-expanded="false">Live logs ▴</button></nav>
@@ -13,7 +13,7 @@
       <div class="logo">CF</div>
       <div>
         <h1>YT ClipForge</h1>
-        <p class="subtitle">SHORTS STUDIO <span class="version">3.4.1</span></p>
+        <p class="subtitle">SHORTS STUDIO <span class="version">3.5.0</span></p>
       </div>
     </div>
 
@@ -50,6 +50,18 @@
 
   <main class="workspace">
     <section class="clips-pane">
+      <details id="projectHub" class="panel project-hub">
+        <summary>Projects &amp; Video Library <span id="hubCount" class="badge muted">Loading…</span></summary>
+        <div class="hub-toolbar">
+          <button id="projectsView" class="btn ghost sm" aria-pressed="true">Projects</button>
+          <button id="libraryView" class="btn ghost sm" aria-pressed="false">Video library</button>
+          <input id="hubSearch" type="search" placeholder="Search saved projects or videos" aria-label="Search saved projects or videos" />
+          <select id="hubStatus" aria-label="Project status"><option value="all">All statuses</option><option value="active">Processing</option><option value="ready">Ready for review</option><option value="done">Exported</option><option value="partial">Partial export</option><option value="error">Failed</option><option value="interrupted">Interrupted</option><option value="cancelled">Cancelled</option></select>
+          <button id="hubRefresh" class="btn ghost sm">Refresh</button>
+        </div>
+        <p id="hubMessage" class="panel-sub" role="status">Open a saved project or reuse a cached source.</p>
+        <div id="hubItems" class="hub-grid"></div>
+      </details>
       <div id="emptyState" class="empty-state">
         <div class="empty-card">
           <h2>Start a new project</h2>
@@ -237,7 +249,7 @@
       <div class="transfer-grid render-grid"><div><small>Batch</small><strong id="renderCount">—</strong></div><div><small>Encoder</small><strong id="renderEncoder">—</strong></div><div><small>Encoding speed</small><strong id="renderSpeed">—</strong></div><div><small>Current clip ETA</small><strong id="renderEta">—</strong></div></div>
     </div>
   </footer>
-  <script src="/static/app.js?v=341"></script>
-  <script src="/static/developer.js?v=341"></script>
+  <script src="/static/app.js?v=350"></script>
+  <script src="/static/developer.js?v=350"></script>
 </body>
 </html>

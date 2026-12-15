@@ -65,6 +65,13 @@ class ReliabilityTests(unittest.TestCase):
         j=jm.get_job(jid)
         while j.status in jm._BUSY and time.monotonic()<deadline:time.sleep(.1)
         self.assertEqual(j.status,'ready',j.error);self.assertEqual(len(j.clips),1)
+        library=self.client.get('/api/library').json();self.assertEqual(len(library),1)
+        result=self.client.post(f"/api/library/{library[0]['id']}/analyze",json={'authorized':True,'use_whisper':False,'max_clips':1})
+        self.assertEqual(result.status_code,200,result.text); second=jm.get_job(result.json()['job_id']);deadline=time.monotonic()+20
+        while second.status in jm._BUSY and time.monotonic()<deadline:time.sleep(.1)
+        self.assertEqual(second.status,'ready',second.error);self.assertNotEqual(second.job_id,j.job_id)
+        self.assertEqual(second.video_path,j.video_path);self.assertEqual(self.client.get('/api/library').json()[0]['project_count'],2)
+
     def test_render_total_failure(self):
         j=self.make_job()
         with patch.object(jm,'render_short_clip',side_effect=RuntimeError('test failure')):

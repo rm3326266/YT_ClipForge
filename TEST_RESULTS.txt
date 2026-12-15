@@ -1,32 +1,11 @@
-ClipForge 3.4.1 verification
-===========================
-Original 36-test suite rerun on 3.4.1: PASS (28.274 seconds).
-Five new GPU-manager tests: PASS (0.014 seconds).
-Updated Chromium Developer UI test, including repair and CUDA-only test buttons: PASS (3.834 seconds).
-Python compile and JavaScript syntax checks: PASS.
+YT ClipForge 3.5.0 — verification
 
-GPU package inventory, repair subprocesses and inference outcomes are mocked in the new tests. No actual Windows CUDA installation, NVIDIA GPU inference, or Windows PyWebView behavior was tested here. Actual FFmpeg exports are covered by the original suite. NVENC driver repair and YouTube throughput remain outside this release.
-
-Historical 3.4 verification follows:
-
-YT ClipForge 3.4.0 — Verification
-
-36 tests passed (0 failures) in 25.393 seconds in the build environment.
+Environment: Linux container, Python 3.13.5
 Command: python -m unittest discover -s tests -v
+Python compileall and both JavaScript syntax checks passed.
+Includes headless Chromium UI test, real FFmpeg CPU rendering, and local source import/reuse.
+Windows GUI, physical NVIDIA CUDA/NVENC and live YouTube downloads not tested.
 
-Tests cover original rendering/analysis/API regressions, actual synthetic FFmpeg
-exports and Chromium lifecycle tests, plus saved preferences, RAM/VRAM admission,
-local-only model loading, model switching/unloading (mocked native model), missing
-model preflight, maintenance/job exclusion, incremental log redaction, simulated
-model warm-up and Developer UI/log drawer lifecycle.
-
-Limitations: real CUDA inference, real model downloads, Windows PyWebView and
-NVENC were not tested here. RAM is an advisory budget, not a hard limit. Native
-loading/warm-up cannot be interrupted within a blocking native call; progress is
-indeterminate when the library does not report a measurable percentage. CUDA
-contexts and runtime allocations may persist even after model weights unload.
-
-Test output:
 test_audio_stream_real_and_cancel (test_analysis_speed.AnalysisSpeedTests.test_audio_stream_real_and_cancel) ... ok
 test_cuda_inference_failure_cpu_retry_fast_beam (test_analysis_speed.AnalysisSpeedTests.test_cuda_inference_failure_cpu_retry_fast_beam) ... ok
 test_cuda_runtime_probe (test_analysis_speed.AnalysisSpeedTests.test_cuda_runtime_probe) ... ok
@@ -42,6 +21,11 @@ test_ram_budget (test_developer.DeveloperTests.test_ram_budget) ... ok
 test_settings_persist_and_validate (test_developer.DeveloperTests.test_settings_persist_and_validate) ... ok
 test_vram_admission (test_developer.DeveloperTests.test_vram_admission) ... ok
 test_tabs_logs_and_model_task (test_developer_ui.DeveloperUITest.test_tabs_logs_and_model_task) ... ok
+test_inference_success_and_failure (test_gpu_dependencies.GPUManagerTests.test_inference_success_and_failure) ... ok
+test_inventory_and_targeted_commands (test_gpu_dependencies.GPUManagerTests.test_inventory_and_targeted_commands) ... ok
+test_recursive_dll_search (test_gpu_dependencies.GPUManagerTests.test_recursive_dll_search) ... ok
+test_repair_no_arbitrary_command_api (test_gpu_dependencies.GPUManagerTests.test_repair_no_arbitrary_command_api) ... ok
+test_repair_only_missing (test_gpu_dependencies.GPUManagerTests.test_repair_only_missing) ... ok
 test_actual_probe_rejects_advertised_but_broken_gpu (test_performance.PerformanceTests.test_actual_probe_rejects_advertised_but_broken_gpu) ... ok
 test_failed_encoder_is_not_retried (test_performance.PerformanceTests.test_failed_encoder_is_not_retried) ... ok
 test_fast_720p_all_layouts_and_stage_reporting (test_performance.PerformanceTests.test_fast_720p_all_layouts_and_stage_reporting) ... ok
@@ -63,8 +47,14 @@ test_exact_and_estimated_transfer (test_transfer.TransferTests.test_exact_and_es
 test_missing_metadata_and_invalid_numbers (test_transfer.TransferTests.test_missing_metadata_and_invalid_numbers) ... ok
 test_old_job_schema (test_transfer.TransferTests.test_old_job_schema) ... ok
 test_resolution_cap (test_transfer.TransferTests.test_resolution_cap) ... ok
+test_legacy_migration_idempotent_and_preserved (test_workspace.WorkspaceTests.test_legacy_migration_idempotent_and_preserved) ... ok
+test_library_deduplicates_source_and_reports_missing (test_workspace.WorkspaceTests.test_library_deduplicates_source_and_reports_missing) ... ok
+test_no_fifteen_project_limit (test_workspace.WorkspaceTests.test_no_fifteen_project_limit) ... ok
+test_project_status_and_rename_persist (test_workspace.WorkspaceTests.test_project_status_and_rename_persist) ... ok
+test_restart_recovery_and_no_new_json (test_workspace.WorkspaceTests.test_restart_recovery_and_no_new_json) ... ok
+test_reuse_creates_independent_project_without_transfer (test_workspace.WorkspaceTests.test_reuse_creates_independent_project_without_transfer) ... ok
 
 ----------------------------------------------------------------------
-Ran 36 tests in 25.393s
+Ran 47 tests in 24.572s
 
 OK

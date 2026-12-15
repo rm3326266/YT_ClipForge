@@ -131,7 +131,7 @@ The app sends candidate excerpts to the local server at 127.0.0.1:11434. No clou
 
 ## Optional publishing and metrics (CLI)
 
-Install `requirements-publish.txt` into the same venv. Enable YouTube Data API v3 in your own Google Cloud project, configure consent, create a Desktop OAuth client, and save its credentials privately as `client_secrets.json` (never commit or share it). See https://developers.google.com/youtube/data/guides/uploading_a_video and https://developers.google.com/youtube/data/reference/rest/v3/videos/insert. Use only your own channel and authorized content. Close the app before running the CLI to avoid concurrent JSON writes. Find job and clip IDs in `data/jobs/*.json` or export metadata.
+Install `requirements-publish.txt` into the same venv. Enable YouTube Data API v3 in your own Google Cloud project, configure consent, create a Desktop OAuth client, and save its credentials privately as `client_secrets.json` (never commit or share it). See https://developers.google.com/youtube/data/guides/uploading_a_video and https://developers.google.com/youtube/data/reference/rest/v3/videos/insert. Use only your own channel and authorized content. Close the app before running the CLI to avoid concurrent project writes. In 3.5, find job and clip IDs via the local `/api/jobs` endpoint or export metadata. Legacy JSON files are no longer updated.
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r requirements-publish.txt
