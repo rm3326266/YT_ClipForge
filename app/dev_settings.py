@@ -6,14 +6,16 @@ from pydantic import BaseModel, Field
 from app.config import DATA_DIR
 from app.process_utils import quiet_process_options
 
-MODELS = ('tiny','base','small','medium')
+MODELS = ('large-v3','large-v3-turbo')
+MODEL_REPOS = {'large-v3':'Systran/faster-whisper-large-v3','large-v3-turbo':'mobiuslabsgmbh/faster-whisper-large-v3-turbo'}
+DEFAULT_MODEL = 'large-v3'
 CORES = os.cpu_count() or 4
 class DeveloperSettings(BaseModel):
     cpu_threads: int = Field(default=max(1,min(8,CORES*2//3)),ge=1,le=CORES)
     ram_gib: int = Field(default=0,ge=0,le=256) # zero: automatic
     device: Literal['auto','cuda','cpu']='auto'
     encoder: Literal['auto','cpu','intel','nvidia']='auto'
-    model: Literal['tiny','base','small','medium']='small'
+    model: Literal['large-v3','large-v3-turbo']='large-v3'
     preload_on_start: bool=False
     release_after_job: bool=True
     speaker_device: Literal['auto','cuda','cpu']='auto'
@@ -24,7 +26,13 @@ _LOCK=threading.RLock()
 _LOG=collections.deque(maxlen=1500)
 _SEQ=0
 _STATE=DeveloperSettings()
-try: _STATE=DeveloperSettings.model_validate_json((DATA_DIR/'developer.json').read_text(encoding='utf-8'))
+def load_settings(path):
+    data=json.loads(path.read_text(encoding='utf-8'))
+    if data.get('model') not in MODELS:
+        data['model']='large-v3-turbo' if data.get('model')=='turbo' else DEFAULT_MODEL
+    return DeveloperSettings.model_validate(data)
+
+try: _STATE=load_settings(DATA_DIR/'developer.json')
 except (OSError, ValueError): pass
 
 def settings():
@@ -78,8 +86,8 @@ def gpu_info():
     except Exception as e: return {'devices':[],'error':str(e)[:500]}
 
 # Conservative estimates for model admission, not measured allocation or hard limits.
-VRAM_EST={'tiny':700,'base':900,'small':1600,'medium':3000,'large-v3':5500,'turbo':4200}
-RAM_EST={'tiny':1,'base':1,'small':2,'medium':4,'large-v3':6,'turbo':5}
+VRAM_EST={'large-v3':3500,'large-v3-turbo':2500}
+RAM_EST={'large-v3':6,'large-v3-turbo':5}
 
 def check_ram(model):
     budget=settings().ram_gib; available=memory_info()['available_gib']; need=RAM_EST[model]

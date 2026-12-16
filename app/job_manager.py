@@ -184,7 +184,7 @@ def _run_analysis_worker(jid,req,local_path=None,local_title=None):
             # A preloaded GPU speaker worker or Ollama model must not compete with Whisper.
             dia.release()
             if am.loaded_ollama(): am.release_ollama()
-            if not is_whisper_available(): _warning(jid,'Whisper is not installed; using available source captions or energy only.')
+            if not is_whisper_available(): _warning(jid,'Faster-Whisper is not installed; using available source captions or energy only.')
             else:
                 try:
                     if req.analysis_mode=='fast':
@@ -194,14 +194,14 @@ def _run_analysis_worker(jid,req,local_path=None,local_title=None):
                     else: ranges=[(0.,duration)]
                     total=sum(b-a for a,b in ranges)
                     label='Transcribing shortlisted windows' if req.analysis_mode=='fast' else 'Transcribing full source'
-                    analysis(label,0,total,'Preparing Whisper',57,81)
-                    full=transcribe_ranges(path,ranges,req.whisper_model,fast=req.analysis_mode=='fast',check_cancel=lambda:_check_cancel(jid),progress=lambda d,t,dev:analysis(label,d,t,dev,57,81) if dev.startswith(('NVIDIA CUDA','CPU INT8','Cache')) else analysis(dev,device='Whisper setup',low=57,high=57))
+                    analysis(label,0,total,'Preparing Faster-Whisper',57,81)
+                    full=transcribe_ranges(path,ranges,req.whisper_model,fast=req.analysis_mode=='fast',check_cancel=lambda:_check_cancel(jid),progress=lambda d,t,dev:analysis(label,d,t,dev,57,81) if dev.startswith(('NVIDIA CUDA','CPU INT8','Cache')) else analysis(dev,device='Faster-Whisper setup',low=57,high=57))
                     if full: captions=full
                     _update_job(jid,full_transcript_ready=req.analysis_mode=='full',transcript_ranges=ranges)
                 except RenderCancelled: raise
                 except Exception as e:
                     if developer_settings().device=='cuda': raise
-                    _warning(jid,'Whisper unavailable: '+str(e)); shortlist=None; ranges=[]
+                    _warning(jid,'Faster-Whisper unavailable: '+str(e)); shortlist=None; ranges=[]
         _check_cancel(jid)
         profile=infer_profile(info['title'],captions) if req.content_type=='auto' else req.content_type
         analysis('Ranking candidate clips',device='CPU',low=82,high=85)
@@ -438,7 +438,7 @@ def _run_render_worker(jid,ids,settings:RenderSettings):
                 if settings.burn_captions and not c.words and job.use_whisper and is_whisper_available() and not asr_failed and not job.full_transcript_ready and not any(a<=c.start and c.end<=b for a,b in job.transcript_ranges):
                     stage('Transcribing clip')
                     try:
-                        transcript,words=transcribe_clip_range(Path(job.video_path),c.start,c.end,job.whisper_model,fast=job.analysis_mode=='fast',check_cancel=lambda:_check_cancel(jid))
+                        transcript,words=transcribe_clip_range(Path(job.video_path),c.start,c.end,(job.whisper_model if job.whisper_model in ('large-v3','large-v3-turbo') else 'large-v3'),fast=job.analysis_mode=='fast',check_cancel=lambda:_check_cancel(jid))
                         c.words=words; c.transcript_preview=transcript[:420]
                     except RenderCancelled: raise
                     except Exception as e:

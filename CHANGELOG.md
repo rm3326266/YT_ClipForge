@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.1.2 — Large-model transcription and active-only progress
+
+- Faster-Whisper Large-v3 and Large-v3 Turbo only; default Large-v3, per-source override in Studio.
+- Correct Turbo model repository and cache support; migrate legacy model preferences without deleting weights or resetting other preferences.
+- Full transcription beam size 5; advisory CUDA VRAM estimate and actual allocation test.
+- Remove transcript editor/search interface and public routes, retain internal transcripts and clip timestamp editing.
+- Hide completed speaker and overall progress indicators; temporary completion notices, active-task metrics only.
+
 ## 4.1.1 — Unified Community-1 setup
 - Automatically install and verify Pyannote and matched PyTorch dependencies in the main `.venv` during setup.
 - Reuse healthy dependencies, preserve model weights, ignore old nested runtime markers, and retain explicit repair controls.

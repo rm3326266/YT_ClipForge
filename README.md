@@ -4,7 +4,7 @@
 
 ClipForge analyzes long-form videos, ranks promising moments, lets you approve clips in batches, and renders captioned vertical MP4s. Built with Python, FastAPI, vanilla JavaScript, Faster-Whisper, OpenCV and FFmpeg.
 
-**Version:** 4.1.1 · Windows-first · Local desktop application
+**Version:** 4.1.2 · Windows-first · Local desktop application
 
 ## Features
 
@@ -15,6 +15,15 @@ ClipForge analyzes long-form videos, ranks promising moments, lets you approve c
 - 720p/1080p exports, individual downloads and batch ZIP export.
 - CUDA Whisper inference where available; verified NVIDIA NVENC, Intel Quick Sync and CPU encoder selection with fallback.
 - Persistent bottom progress dock, stage-specific throughput and ETA where measurable, cancellation and automatic control locking. Video players are preserved across active render polls.
+
+## New in v4.1.2 — Streamlined transcription and progress lifecycle
+
+- Faster-Whisper is the only transcription engine. Only Large-v3 (default, maximum quality) and Large-v3 Turbo (faster) are selectable in Studio and Developer. Download the chosen model once in Developer; then choose the model for a new project in the import card before starting download/import. Model selection is locked while a job is active.
+- Legacy saved model preferences migrate to Large-v3 (the old `turbo` alias maps to Large-v3 Turbo). Other preferences and old projects remain intact. The old cached weights are not deleted automatically. Old projects can retain their existing transcript and caption data; on-demand new transcription uses a supported model.
+- Full transcription uses beam size 5 and existing word timestamps/VAD. CUDA uses INT8/FP16; VRAM estimates are advisory and actual model allocation is attempted. Large models may not fit every GPU. Model downloads remain separate explicit operations, and the Turbo download uses its correct upstream model repository.
+- Transcript Editor & Video Search UI and public editing/search endpoints are removed. Timestamp trimming, internal transcript storage, AI topic analysis, subtitles and optional speaker processing are retained.
+- Completed, skipped or failed speaker progress is hidden. Completion notices are compact; active downloads, analysis, speaker tasks and rendering retain live progress. Historical job results and logs remain available.
+- No new Python dependencies or database migrations. Keep the existing environment, data and exports; download Large-v3 or Turbo if not already cached. Older models are no longer accepted by the new analysis and model-manager APIs.
 
 ## New in v4.1.1 — Unified dependency setup
 
@@ -46,12 +55,12 @@ Existing v4.0.1 users: keep `data`, `exports` and `.venv`, then choose Developer
 
 Install/start/repair Ollama via WinGet, download/refresh Qwen2.5 3B, install or repair the shared speaker runtime, download Community-1, preload and unload models from Developer. No manual environment variables needed for managed defaults. Community-1 requires one-time Hugging Face access approval and a read token; model weights are downloaded on demand; speaker dependencies are installed by setup.bat. See the user guide for platform limitations.
 
-## New in v4.0.0 — AI intelligence
+## New in v4.0.0 (historical) — AI intelligence
 
 - AI discovery: opt-in local Ollama transcript analysis generates additional clip candidates directly from transcript segment IDs. IDs, length and overlap are validated; existing heuristic selection remains the fallback.
 - Custom AI analysis prompt (up to 1,000 characters) steers semantic review and discovery.
 - Optional local pyannote Community-1 speaker diarization labels transcript segments; no speaker names or face identity recognition.
-- Search and filter stored transcript text and speakers; seek the source, select start/end segments, create a new clip or update an existing one.
+- Historical transcript editor and search (removed in v4.1.2). Internal transcript persistence remains.
 - AI discovery requests full Whisper transcription when Whisper is enabled; ordinary Fast mode is unchanged. Search is restricted to stored dialogue, not visual content. Existing SQLite projects remain compatible.
 
 See [AI setup and usage](docs/USER_GUIDE.md#v40-ai-intelligence) for Ollama, optional speaker model setup, and limitations. AI models are not bundled. Community-1 dependencies are installed by setup.bat from v4.1.1.
@@ -82,7 +91,7 @@ AI scores are model judgments, not probabilities of virality. Old Fast mode is r
 
 ## Developer control center (3.4)
 
-Open **Developer** to install Tiny, Base, Small or Medium explicitly, inspect the local cache, choose CPU worker threads, a RAM budget, the transcription device and video encoder preference, and save settings. The Studio header displays the saved configuration. The RAM budget is an advisory admission check and bounds audio chunk size, not a process-wide hard limit; FFmpeg and native libraries can use additional resources. Available RAM and NVIDIA VRAM are checked before loading new models; estimates are conservative, and if GPU telemetry is unavailable actual CUDA initialization is attempted. Auto can fall back to CPU; Require NVIDIA reports an error instead.
+Open **Developer** to download Large-v3 or Large-v3 Turbo explicitly, inspect the local cache, choose CPU worker threads, a RAM budget, the transcription device and video encoder preference, and save settings. The Studio header displays the saved configuration. The RAM budget is an advisory admission check and bounds audio chunk size, not a process-wide hard limit; FFmpeg and native libraries can use additional resources. Available RAM is checked before loading. NVIDIA VRAM estimates are advisory; actual CUDA initialization determines whether the model fits. Auto can fall back to CPU; Require NVIDIA reports an error instead.
 
 Use **Preload / warm up** to load an installed model and execute a short synthetic inference before analyzing. Optionally enable startup preloading. Switching models releases the previous model; enabling release after jobs (default) frees resident model weights after each job. Disable that setting to keep a selected model hot across jobs. Native CUDA runtime/context allocations may persist until process exit. Model downloads are explicit child processes with cancellation and a one-hour limit; native model initialization cannot be interrupted mid-call. Model download totals may be unknown; the dock shows an indeterminate bar and Live logs show library-reported transfer output.
 
@@ -110,10 +119,10 @@ For a supported NVIDIA setup, the optional runtime packages can be installed in 
 Verify actual inference, not just library detection:
 
 ```cmd
-.venv\Scripts\python.exe -c "from app.transcriber import _get_whisper_model; import numpy as np; m,d=_get_whisper_model('small'); print('Device:',d); s,i=m.transcribe(np.zeros(160000,dtype=np.float32),language='en',vad_filter=False,beam_size=1); list(s); print('Inference finished')"
+.venv\Scripts\python.exe -c "from app.transcriber import _get_whisper_model; import numpy as np; m,d=_get_whisper_model('large-v3'); print('Device:',d); s,i=m.transcribe(np.zeros(160000,dtype=np.float32),language='en',vad_filter=False,beam_size=1); list(s); print('Inference finished')"
 ```
 
-`Device: cuda` plus successful inference confirms the synthetic test. Install Small in Developer before running this test. Analysis never intentionally downloads model weights. CPU fallback is available. NVENC requires a functioning driver-provided encoding library; installing Python CUDA packages does not repair a missing NVENC DLL. Intel QSV is an alternative when available. See [Faster-Whisper](https://github.com/SYSTRAN/faster-whisper) for runtime requirements.
+`Device: cuda` plus successful inference confirms the synthetic test. Download Large-v3 in Developer before running this test. Analysis never intentionally downloads model weights. CPU fallback is available. NVENC requires a functioning driver-provided encoding library; installing Python CUDA packages does not repair a missing NVENC DLL. Intel QSV is an alternative when available. See [Faster-Whisper](https://github.com/SYSTRAN/faster-whisper) for runtime requirements.
 
 ## 3.5.0 — Persistent workspace
 
@@ -140,7 +149,7 @@ setup.bat                 Windows dependency setup
 launch.bat                Windows launcher
 publish.py                Optional authorized YouTube publishing CLI
 requirements*.txt         Core and optional dependencies
-TEST_RESULTS.txt          Recorded verification from release 4.1.1
+TEST_RESULTS.txt          Recorded verification from release 4.1.2
 CHANGELOG.md              Version history
 ```
 

@@ -1,3 +1,15 @@
+# 4.1.2 — Model selection and progress cleanup
+
+- In Developer, download Faster-Whisper Large-v3 (default) or Large-v3 Turbo (speed). Both use the same Faster-Whisper/CTranslate2 engine. In the Studio import card, select one before starting video download or import. Changing the model during an active job is not supported.
+- The old four model options and transcript editor/search are retired. Existing cached weights are not erased. Old saved model preferences migrate without resetting other preferences. Existing project data, transcripts, subtitles and timestamp controls stay available; new speech recognition uses one of the two supported models.
+- Full analysis uses beam size 5. CUDA uses INT8/FP16; VRAM estimates are not hard limits. Test actual CUDA inference in Developer. Large-v3 may exceed available VRAM; Turbo may be a better fit. Require CUDA prevents automatic CPU fallback.
+- Speaker progress disappears when the task ends. A compact notification appears on completion and the accepted-clip panel retains the result summary. Only active work has progress metrics.
+- Upgrade by retaining `.venv`, `data` and `exports`. No new setup installation is required if v4.1.1 works. Download the selected large model once; it is not bundled.
+
+Earlier sections below describe historical releases; their model selection and transcript editor instructions are superseded by this section.
+
+---
+
 # 4.1 — AI-first Studio
 
 **Upgrade:** close ClipForge, back up your installation, then copy the source contents over the old folder. Keep `data`, `exports`, and `.venv` in place. Start with `launch.bat`. No new mandatory Python dependencies or database schema migrations.
@@ -163,7 +175,7 @@ Open **Developer → AI model manager**. No PowerShell commands are needed for t
 
 All supported model operations are explicit, serialized with jobs, and report stages and live logs. Download cancellation is best-effort; native loads and package installation cannot be safely cancelled. **Release loaded models** releases Whisper, the speaker worker, and the configured Ollama model; **Release model memory after jobs** applies to these integrations. Existing startup preload checkbox still refers to Whisper. Refresh hardware & models rechecks availability. Existing environment-variable overrides are retained for advanced users; they take precedence over managed defaults. If a manually configured speaker path is used, its runtime must be installed in the main environment. No model weights are bundled, and the Windows installer, real model downloads and model inference require testing on the target system.
 
-### Search and transcript editing
+### Search and transcript editing (historical; removed in v4.1.2)
 
 1. Open a saved project and expand **Transcript Editor & Video Search**.
 2. Enter spoken words or filter by an available speaker. Use Previous/Next for longer transcripts.

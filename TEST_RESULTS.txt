@@ -1,5 +1,5 @@
-YT ClipForge v4.1.1 verification
-Linux regression environment; Windows setup, real PyTorch CUDA inference, and model download not executed. Shared-environment installation commands are covered by mock-based tests.
+YT ClipForge v4.1.2 verification
+Linux test environment; Windows CUDA inference and real model downloads were not executed. Browser tests use mocked APIs. FFmpeg rendering exercised with synthetic media.
 
 test_model_controls_and_token (test_advanced_model_ui.AdvancedModelUI.test_model_controls_and_token) ... ok
 test_download_token_only_in_environment (test_advanced_models.AdvancedModelsTests.test_download_token_only_in_environment) ... ok
@@ -37,9 +37,13 @@ test_repair_no_arbitrary_command_api (test_gpu_dependencies.GPUManagerTests.test
 test_repair_only_missing (test_gpu_dependencies.GPUManagerTests.test_repair_only_missing) ... ok
 test_discovery_full_mode (test_intelligence.IntelligenceTest.test_discovery_full_mode) ... ok
 test_discovery_uses_validated_ids (test_intelligence.IntelligenceTest.test_discovery_uses_validated_ids) ... ok
+test_retired_transcript_api_and_internal_persistence (test_intelligence.IntelligenceTest.test_retired_transcript_api_and_internal_persistence) ... ok
 test_speaker_word_assignment (test_intelligence.IntelligenceTest.test_speaker_word_assignment) ... ok
-test_transcript_api_edit_and_persistence (test_intelligence.IntelligenceTest.test_transcript_api_edit_and_persistence) ... ok
 test_worker_discovery_and_speaker_persistence (test_intelligence.IntelligenceTest.test_worker_discovery_and_speaker_persistence) ... ok
+test_inventory_and_download_repository (test_model_refresh_412.ModelRefreshTests.test_inventory_and_download_repository) ... ok
+test_migrate_preferences_without_reset (test_model_refresh_412.ModelRefreshTests.test_migrate_preferences_without_reset) ... ok
+test_only_two_models_and_default (test_model_refresh_412.ModelRefreshTests.test_only_two_models_and_default) ... ok
+test_source_selection_and_completed_speaker_cleanup (test_model_refresh_412.ModelRefreshUI.test_source_selection_and_completed_speaker_cleanup) ... ok
 test_actual_probe_rejects_advertised_but_broken_gpu (test_performance.PerformanceTests.test_actual_probe_rejects_advertised_but_broken_gpu) ... ok
 test_failed_encoder_is_not_retried (test_performance.PerformanceTests.test_failed_encoder_is_not_retried) ... ok
 test_fast_720p_all_layouts_and_stage_reporting (test_performance.PerformanceTests.test_fast_720p_all_layouts_and_stage_reporting) ... ok
@@ -87,6 +91,6 @@ test_restart_recovery_and_no_new_json (test_workspace.WorkspaceTests.test_restar
 test_reuse_creates_independent_project_without_transfer (test_workspace.WorkspaceTests.test_reuse_creates_independent_project_without_transfer) ... ok
 
 ----------------------------------------------------------------------
-Ran 81 tests in 68.100s
+Ran 85 tests in 35.077s
 
 OK

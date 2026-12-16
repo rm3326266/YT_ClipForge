@@ -16,7 +16,7 @@ class DashboardTest(unittest.TestCase):
     with sync_playwright() as pw:
       browser=pw.chromium.launch(headless=True,executable_path=shutil.which('chromium') or None,args=['--no-sandbox'])
       p=browser.new_page(viewport={'width':1380,'height':880});p.on('pageerror',lambda err:errors.append(str(err)))
-      html=(STATIC/'index.html').read_text().replace('<script src="/static/app.js?v=410"></script>','').replace('<script src="/static/developer.js?v=410"></script>','').replace('<link rel="stylesheet" href="/static/styles.css?v=410" />','')
+      html=(STATIC/'index.html').read_text().replace('<script src="/static/app.js?v=412"></script>','').replace('<script src="/static/developer.js?v=412"></script>','').replace('<link rel="stylesheet" href="/static/styles.css?v=412" />','')
       p.set_default_timeout(5000);p.set_content(html);p.add_style_tag(content=(STATIC/'styles.css').read_text())
       p.evaluate('(job)=>{window.mockJob=job;}',job)
       p.evaluate("""()=>{
@@ -45,7 +45,7 @@ class DashboardTest(unittest.TestCase):
       p.locator('#rights').check();self.assertTrue(p.get_by_role('button',name='New project from video').is_enabled());p.locator('#rights').uncheck()
       p.locator('#projectsView').click();p.get_by_role('button',name='Open project').click();p.locator('.clip-card').wait_for();p.locator('#projectHub summary').click()
       p.locator('#recentJobs').select_option('abcd1234');p.locator('.clip-card').wait_for();footer();
-      p.locator('#transcriptPanel summary').click();p.get_by_text('Quiet insight',exact=True).wait_for();p.locator('#transcriptSearch').fill('insight');p.locator('#transcriptFind').click();p.locator('#transcriptSpeaker').select_option('SPEAKER_00');p.get_by_role('button',name='Set start').first.click();p.get_by_role('button',name='Set end').last.click();p.locator('#transcriptTarget').select_option('clip_1');p.locator('#transcriptSave').click();p.wait_for_function('window.transcriptSave?.first_id===0 && window.transcriptSave?.last_id===1 && window.transcriptSave?.clip_id=== "clip_1"');p.locator('#transcriptPanel summary').click();
+      self.assertEqual(p.locator('#transcriptPanel').count(),0)
       p.locator('#renderBtn').click();p.locator('#renderPanel').wait_for()
       p.evaluate("window.originalVideo=document.querySelector('.clip-card video');window.originalCard=document.querySelector('.clip-card')")
       for n in (15,35,65):
@@ -54,7 +54,7 @@ class DashboardTest(unittest.TestCase):
         for sel in ('#analyzeBtn','#importBtn','#recentJobs','#encoder','#renderBtn','.accept-btn','.start-input','#selectVisibleBtn'):self.assertTrue(p.locator(sel).first.is_disabled(),sel)
       p.evaluate("Object.assign(window.mockJob,{status:'done',progress:100,message:'Finished 1/1 Shorts.'});Object.assign(window.mockJob.clips[0],{render_status:'done',export_url:'/api/jobs/abcd1234/exports/clip_1'});");text('statusTitle','EXPORT COMPLETE');self.assertTrue(p.locator('#bundleBtn').is_enabled());self.assertTrue(p.locator('.toggle-export-btn').is_enabled());footer()
       p.locator('#renderBtn').click();p.locator('#renderPanel').wait_for();p.locator('#cancelBtn').click();text('statusTitle','CANCELLED');self.assertTrue(p.locator('#renderBtn').is_enabled())
-      p.locator('#rights').check();p.locator('#urlInput').fill('https://youtube.com/watch?v=example');p.locator('#analyzeBtn').click();p.locator('#transferPanel').wait_for();footer();self.assertTrue(p.locator('#whisper').is_disabled())
+      p.locator('#rights').check();p.locator('#urlInput').fill('https://youtube.com/watch?v=example');p.locator('#analyzeBtn').click();p.locator('#transferPanel').wait_for();footer();self.assertTrue(p.locator('#whisperModel').is_disabled())
       p.evaluate('(a)=>Object.assign(window.mockJob,a)',dict(status='analyzing',progress=65,analysis=dict(stage='Transcribing shortlisted windows',device='NVIDIA CUDA',percent=50,processed_seconds=15,total_seconds=30,speed=3,eta_seconds=5,stage_elapsed=5,started_at=time.time()-5,updated_at=time.time())));p.locator('#analysisPanel').wait_for();self.assertTrue(p.locator('#transferPanel').is_hidden());text('analysisDevice','NVIDIA CUDA');footer()
       p.evaluate("Object.assign(window.mockJob,{status:'error',error:'Example failure',progress:70})");text('statusTitle','JOB FAILED');self.assertTrue(p.locator('#analyzeBtn').is_enabled());self.assertTrue(p.locator('#analysisPanel').is_hidden())
       p.locator('#localFile').set_input_files({'name':'test.mp4','mimeType':'video/mp4','buffer':b'test media'});text('statusTitle','ANALYZING');self.assertTrue(p.locator('#importBtn').is_disabled());footer();browser.close()

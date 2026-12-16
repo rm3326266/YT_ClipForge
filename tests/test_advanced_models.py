@@ -30,7 +30,7 @@ class AdvancedModelsTests(unittest.TestCase):
     def test_worker_routes_and_validation(self):
         with patch.object(mm,'_TASK',{'status':'running'}),patch.object(am,'install_speaker') as install,patch.object(dia,'release'):
             mm._worker('install',am.SPEAKER);install.assert_called_once();self.assertEqual(mm.task()['status'],'done')
-        with self.assertRaises(ValueError):mm.start('install','small')
+        with self.assertRaises(ValueError):mm.start('install','large-v3')
         with self.assertRaises(ValueError):mm.start('download',am.OLLAMA,'hf_secret')
         r=TestClient(app).post('/api/developer/action',json={'action':'install','model':'arbitrary'});self.assertEqual(r.status_code,422)
     def test_release_all(self):

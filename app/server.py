@@ -7,14 +7,13 @@ from fastapi.responses import HTMLResponse, FileResponse, StreamingResponse, JSO
 from fastapi.staticfiles import StaticFiles
 from app.config import CONTENT_PROFILES, EXPORTS_DIR, DOWNLOADS_DIR, FILTER_PRESETS, get_ffmpeg_exe, has_nvidia_gpu, has_nvenc
 from app.job_manager import batch_update_status, create_analysis_job, get_job, load_all_jobs, start_render_job, update_clip, cancel_job, create_bundle, JobConflict, _JOBS_LOCK, _save_job, _editable, write_metadata, store, skip_speaker, start_speaker
-from app.models import AnalyzeRequest, BatchStatusRequest, ClipUpdateRequest, RenderRequest, TranscriptClipRequest
-from app.intelligence import find_segments, segments_for, clip_from_range
+from app.models import AnalyzeRequest, BatchStatusRequest, ClipUpdateRequest, RenderRequest
 from app import advanced_models as am
 from app.transcriber import is_whisper_available
 from app.hardware import available_encoders
 from pydantic import BaseModel, Field
 STATIC_DIR=Path(__file__).resolve().parent/'static'
-app=FastAPI(title='YT ClipForge',version='4.1.1')
+app=FastAPI(title='YT ClipForge',version='4.1.2')
 app.mount('/static',StaticFiles(directory=str(STATIC_DIR)),name='static')
 
 @app.middleware('http')
@@ -146,37 +145,6 @@ def import_video(file:UploadFile=File(...),settings:str=Form(...)):
 
 @app.get('/api/jobs/{job_id}')
 def read_job(job_id:str):return _required(job_id).model_dump()
-@app.get('/api/jobs/{job_id}/transcript')
-def read_transcript(job_id:str,q:str=Query('',max_length=200),speaker:str=Query('',max_length=100),offset:int=Query(0,ge=0),limit:int=Query(100,ge=1,le=200)):
-    with _JOBS_LOCK:
-        job=_required(job_id)
-        result=find_segments(store().transcript(job_id),job.duration,q,speaker,offset,limit)
-        return {**result,'full_transcript':job.full_transcript_ready,'ranges':job.transcript_ranges}
-
-@app.post('/api/jobs/{job_id}/transcript/clip')
-def transcript_clip(job_id:str,req:TranscriptClipRequest):
-    with _JOBS_LOCK:
-        job=_required(job_id); _editable(job)
-        if not job.authorized or not job.video_path or not Path(job.video_path).is_file():
-            raise ValueError('Authorized source media must be available.')
-        rows=segments_for(store().transcript(job_id),job.duration)
-        if not 0<=req.first_id<=req.last_id<len(rows): raise ValueError('Select valid transcript boundaries.')
-        start,end=rows[req.first_id]['start'],rows[req.last_id]['end']
-        if not 0<=start<end<=job.duration or not 1<=end-start<=180: raise ValueError('Clip must be 1–180 seconds within the source.')
-        # A selection in fast mode may span untranscribed audio. Rendering will
-        # transcribe uncovered intervals on demand rather than burn partial words.
-        candidate=clip_from_range(rows,start,end,job.title,index=len(job.clips)+1)
-        covered=job.full_transcript_ready or any(a<=start and end<=b for a,b in job.transcript_ranges)
-        if job.use_whisper and not covered: candidate.words=[]
-        if req.clip_id:
-            existing=update_clip(job_id,req.clip_id,ClipUpdateRequest(start=start,end=end))
-            if existing is None: raise HTTPException(404,'Clip not found')
-        else:
-            if job.pipeline=='legacy' and len(job.clips)>=25: raise ValueError('Legacy project already contains 25 clips.')
-            candidate.preview_url=f'/api/jobs/{job_id}/video#t={start},{end}'
-            job.clips.append(candidate); _save_job(job)
-        return job.model_dump()
-
 @app.patch('/api/jobs/{job_id}/clips/{clip_id}')
 def patch_clip(job_id:str,clip_id:str,patch:ClipUpdateRequest):
     c=update_clip(job_id,clip_id,patch)
@@ -272,7 +240,7 @@ def developer_settings(req:ds.DeveloperSettings):
 
 class ModelAction(BaseModel):
     action: Literal['download','refresh','repair','install','preload','unload','release','probe','repair_gpu','cuda_test','speaker_cuda_install','speaker_cuda_repair','speaker_cuda_test']
-    model: Literal['tiny','base','small','medium','qwen2.5:3b','community-1']
+    model: Literal['large-v3','large-v3-turbo','qwen2.5:3b','community-1']
     token: str = Field(default='',max_length=256,repr=False)
 
 @app.post('/api/developer/action')
@@ -287,7 +255,7 @@ def developer_cancel(): return mm.cancel()
 def developer_startup():
     ds.install_library_logs()
     load_all_jobs()
-    ds.log('System','ClipForge 4.1.1 started')
+    ds.log('System','ClipForge 4.1.2 started')
     cfg=ds.settings()
     if cfg.preload_on_start:
         with _JOBS_LOCK: mm.start('preload',cfg.model)
@@ -298,5 +266,5 @@ def preflight_model(req):
     if req.pipeline=='ai_first' and not am.ollama_model(): raise ValueError('Download Qwen in Developer → AI model manager before starting AI analysis.')
     try: tr.cached_model_path(req.whisper_model)
     except Exception as exc:
-        ds.log('Whisper',f'Model cache unavailable: {req.whisper_model}','WARNING')
-        raise ValueError(f'Whisper {req.whisper_model} is not installed. Open Developer → Model Manager to download it.' + (' Full transcription is required.' if req.pipeline=='ai_first' else ' Or disable transcription.')) from exc
+        ds.log('Faster-Whisper',f'Model cache unavailable: {req.whisper_model}','WARNING')
+        raise ValueError(f'Faster-Whisper {req.whisper_model} is not installed. Open Developer → Model Manager to download it.' + (' Full transcription is required.' if req.pipeline=='ai_first' else ' Or disable transcription.')) from exc

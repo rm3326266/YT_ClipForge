@@ -11,7 +11,7 @@ from typing import Optional
 
 from app.config import get_ffmpeg_exe, DATA_DIR
 from app.models import WordTiming
-from app.dev_settings import settings, log, check_ram, check_vram
+from app.dev_settings import settings, log, check_ram, check_vram, MODELS
 
 _MODEL_LOCK = threading.Lock()
 _CACHED_MODELS: dict[tuple[str, str, str], object] = {}
@@ -134,12 +134,13 @@ def _extract_wav_slice(media_path: Path, start: float, end: float, out_wav: Path
 _STAGE = threading.local()
 
 def _stage(label):
-    log('Whisper',label)
+    log('Faster-Whisper',label)
     cb=getattr(_STAGE,'callback',None)
     if cb: cb(label)
 
 
 def cached_model_path(model_size):
+    if model_size not in MODELS: raise ValueError("Unsupported Faster-Whisper model")
     from faster_whisper.utils import download_model
     path=Path(download_model(model_size, local_files_only=True))
     required=("model.bin","config.json","tokenizer.json")
@@ -155,9 +156,9 @@ def _release_locked(keep=None):
         try:
             unload=getattr(model.model,'unload_model',None)
             if unload: unload(to_cpu=False)
-        except Exception as exc: log('Whisper',f'Native unload: {exc}','WARNING')
+        except Exception as exc: log('Faster-Whisper',f'Native unload: {exc}','WARNING')
         del model
-        log('Whisper',f'Released {key[0]} ({key[1]})')
+        log('Faster-Whisper',f'Released {key[0]} ({key[1]})')
     gc.collect()
 
 
@@ -170,13 +171,13 @@ def loaded_models():
     return [dict(model=k[0],device=k[1],compute_type=k[2]) for k in list(_CACHED_MODELS)]
 
 
-def _get_whisper_model(model_size: str = "small"):
+def _get_whisper_model(model_size: str = "large-v3"):
     global _CUDA_WORKS, _CUDA_REASON
     cfg=settings()
     with _MODEL_LOCK:
         _stage('Checking installed model cache')
         try: local=cached_model_path(model_size)
-        except Exception as e: raise RuntimeError(f'Whisper {model_size} is not available in the local cache. Download it in Developer → Model Manager. ({e})') from e
+        except Exception as e: raise RuntimeError(f'Faster-Whisper {model_size} is not available in the local cache. Download it in Developer → Model Manager. ({e})') from e
         configure_cuda_dlls()
         from faster_whisper import WhisperModel
         if cfg.device=='auto' and (model_size,'cpu','int8') in _CACHED_MODELS:
@@ -191,7 +192,8 @@ def _get_whisper_model(model_size: str = "small"):
             if _CUDA_WORKS:
                 _stage('Checking available VRAM')
                 enough,reason=check_vram(model_size); log('CUDA',reason)
-                if enough:
+                if not enough: log('CUDA','Estimated VRAM exceeds free memory; testing actual INT8/FP16 allocation','WARNING')
+                if _CUDA_WORKS:
                     try:
                         _stage('Loading model into GPU memory')
                         _CACHED_MODELS[key]=WhisperModel(local,device='cuda',compute_type='int8_float16',local_files_only=True)
@@ -199,7 +201,6 @@ def _get_whisper_model(model_size: str = "small"):
                         return _CACHED_MODELS[key],'cuda'
                     except Exception as e:
                         _CUDA_REASON=str(e)[:240]; log('CUDA',_CUDA_REASON,'WARNING'); _release_locked()
-                else: _CUDA_REASON=reason
             if cfg.device=='cuda': raise RuntimeError('CUDA required: '+_CUDA_REASON)
             log('CUDA','Falling back to CPU: '+_CUDA_REASON,'WARNING')
         else: _CUDA_REASON=''
@@ -235,14 +236,14 @@ def transcribe_clip_range(
     media_path: Path,
     start: float,
     end: float,
-    model_size: str = "small",
+    model_size: str = "large-v3",
     *, fast: bool = False, progress=lambda done,total,device: None, check_cancel=lambda: None,
 ) -> tuple[str, list[WordTiming]]:
     """Transcribe [start, end] from media_path with word-level timestamps."""
     global _CUDA_WORKS, _CUDA_REASON
     check_cancel()
     stat=media_path.stat()
-    key=hashlib.sha256(json.dumps(['asr-v4',fast,str(media_path.resolve()),stat.st_size,stat.st_mtime_ns,model_size,round(start,3),round(end,3)]).encode()).hexdigest()
+    key=hashlib.sha256(json.dumps(['asr-v412',fast,str(media_path.resolve()),stat.st_size,stat.st_mtime_ns,model_size,round(start,3),round(end,3)]).encode()).hexdigest()
     cache=DATA_DIR/'transcripts'/f'{key}.json'
     try:
         data=json.loads(cache.read_text(encoding='utf-8'))
@@ -264,8 +265,8 @@ def transcribe_clip_range(
         def infer(model, device):
             label = 'NVIDIA CUDA' if device == 'cuda' else 'CPU INT8' + (f' (CUDA unavailable: {_CUDA_REASON})' if _CUDA_REASON else '')
             progress(0,end-start,label)
-            log('Whisper',f'Transcribing {end-start:.1f} seconds on {label}')
-            kwargs = {"word_timestamps": True, "vad_filter": use_vad, "beam_size": 1 if fast else 3}
+            log('Faster-Whisper',f'Transcribing {end-start:.1f} seconds on {label}')
+            kwargs = {"word_timestamps": True, "vad_filter": use_vad, "beam_size": 1 if fast else 5}
             if use_vad: kwargs['vad_parameters']={'min_silence_duration_ms': 400}
             if fast: kwargs['condition_on_previous_text']=False
             segments, _ = model.transcribe(str(wav_path), **kwargs)
@@ -274,7 +275,7 @@ def transcribe_clip_range(
                 check_cancel(); out.append(seg)
                 progress(min(end-start,max(0,float(getattr(seg,'end',0)))),end-start,label)
             progress(end-start,end-start,label)
-            log('Whisper',f'Finished {end-start:.1f}s window; {len(out)} speech segments')
+            log('Faster-Whisper',f'Finished {end-start:.1f}s window; {len(out)} speech segments')
             return out
         try:
             seg_list = infer(model,device)

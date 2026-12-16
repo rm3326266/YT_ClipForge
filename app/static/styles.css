@@ -726,3 +726,7 @@ body.job-busy .editor-sidebar .field,body.job-busy .editor-sidebar .toggles{opac
 @media(max-width:760px){.workspace.with-editor{grid-template-columns:1fr}.import-workspace .url-bar{grid-template-columns:1fr 1fr}.progress-dock .badge{max-width:110px;overflow:hidden;white-space:nowrap}.import-workspace{padding:16px}}
 
 .processing-steps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:16px 0}.processing-steps span{font-size:13px;color:var(--muted)}.processing-steps .current-step{color:#b5aaff;font-weight:600}.processing-steps .complete-step{color:#48bd93}.dock-icon{display:flex;align-items:center;gap:5px;white-space:nowrap}.dock-icon small{font-size:10px;color:var(--muted)}@media(max-width:900px){.dock-icon small{display:none}}
+
+/* Completed tasks leave the progress dock; only a compact status remains. */
+.task-toast{padding:7px 10px;border-radius:7px;background:var(--panel);font-size:12px;margin-top:6px;}
+#overallTrack.hidden,#overallPercent.hidden,#taskToast.hidden{display:none!important;}

@@ -62,7 +62,7 @@ def smoke(name):
     enough, reason = check_vram(name)
     print(reason, flush=True)
     if not enough:
-        raise RuntimeError(reason)
+        print("Estimated VRAM exceeds free memory; testing actual allocation", flush=True)
     local = tr.cached_model_path(name)
     from faster_whisper import WhisperModel
     print(f'Loading {name} on CUDA (offline)', flush=True)
@@ -78,5 +78,5 @@ def smoke(name):
 
 if __name__ == '__main__':
     if len(sys.argv) != 3 or sys.argv[1] != '--smoke':
-        raise SystemExit('Usage: python -m app.gpu_dependencies --smoke small')
+        raise SystemExit('Usage: python -m app.gpu_dependencies --smoke large-v3')
     smoke(sys.argv[2])

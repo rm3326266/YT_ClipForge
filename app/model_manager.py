@@ -1,7 +1,7 @@
 """Single maintenance operation; model downloads are explicit and cancellable."""
 from __future__ import annotations
 import os, sys, time, threading, subprocess
-from app.dev_settings import settings, log, MODELS, memory_info, gpu_info, CORES, VRAM_EST, RAM_EST
+from app.dev_settings import settings, log, MODELS, MODEL_REPOS, memory_info, gpu_info, CORES, VRAM_EST, RAM_EST
 from app.process_utils import quiet_process_options
 from app import transcriber as tr
 from app import gpu_dependencies as gd
@@ -40,7 +40,7 @@ def release_all():
 
 def _download(name, force=False):
     # No arbitrary commands or paths accepted. HF download output is read in real time.
-    cmd=[sys.executable,'-u','-c','from huggingface_hub import snapshot_download; import sys; print(snapshot_download("Systran/faster-whisper-"+sys.argv[1], allow_patterns=["config.json","preprocessor_config.json","model.bin","tokenizer.json","vocabulary.*"], force_download=sys.argv[2]=="1"))',name,str(int(force))]
+    cmd=[sys.executable,'-u','-c','from huggingface_hub import snapshot_download; import sys; print(snapshot_download(sys.argv[1], allow_patterns=["config.json","preprocessor_config.json","model.bin","tokenizer.json","vocabulary.*"], force_download=sys.argv[2]=="1"))',MODEL_REPOS[name],str(int(force))]
     env={**os.environ,'HF_HUB_DISABLE_SYMLINKS_WARNING':'1','HF_HUB_DISABLE_PROGRESS_BARS':'0','HF_HUB_ETAG_TIMEOUT':'15','HF_HUB_DOWNLOAD_TIMEOUT':'60'}
     proc=subprocess.Popen(cmd,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding='utf-8',errors='replace',bufsize=1,env=env,**quiet_process_options())
     def reader():

@@ -26,11 +26,11 @@ class GPUManagerTests(unittest.TestCase):
     def test_inference_success_and_failure(self):
         for failure in (False,True):
             with patch.object(mm,'_TASK',{'status':'running'}),patch.object(mm,'_GPU_REPORT',{}),patch.object(tr,'release_models'),patch.object(mm,'_run_gpu_command',side_effect=RuntimeError('GPU failed') if failure else None) as call:
-                mm._worker('cuda_test','small');self.assertEqual(mm.task()['status'],'error' if failure else 'done');self.assertEqual(mm.status()['gpu_report']['inference']['ok'],not failure);self.assertEqual(call.call_args.args[0][-3:],['app.gpu_dependencies','--smoke','small'])
+                mm._worker('cuda_test','large-v3');self.assertEqual(mm.task()['status'],'error' if failure else 'done');self.assertEqual(mm.status()['gpu_report']['inference']['ok'],not failure);self.assertEqual(call.call_args.args[0][-3:],['app.gpu_dependencies','--smoke','large-v3'])
     def test_repair_no_arbitrary_command_api(self):
-        r=TestClient(app).post('/api/developer/action',json={'action':'pip install anything','model':'small'});self.assertEqual(r.status_code,422)
+        r=TestClient(app).post('/api/developer/action',json={'action':'pip install anything','model':'large-v3'});self.assertEqual(r.status_code,422)
     def test_repair_only_missing(self):
         from types import SimpleNamespace
         rows=[{'name':'nvidia-cuda-runtime-cu12','version':None,'ok':False}]
         with patch.object(mm,'os',SimpleNamespace(name='nt')),patch.object(mm,'_GPU_REPORT',{}),patch.object(mm,'_TASK',{'status':'running'}),patch.object(tr,'release_models'),patch.object(gd,'inventory',return_value=rows),patch.object(mm,'_run_gpu_command') as run,patch.object(mm,'_probe_cuda',side_effect=lambda:setattr(tr,'_CUDA_WORKS',True)),patch.object(tr,'_CUDA_WORKS',None),patch.object(tr,'_CUDA_REASON',''):
-            mm._worker('repair_gpu','small');self.assertEqual(mm.task()['status'],'done');self.assertEqual(run.call_count,2);self.assertEqual(run.call_args_list[0].args[0][-1],'nvidia-cuda-runtime-cu12==12.9.79');self.assertEqual(run.call_args_list[1].args[0][-1],'check')
+            mm._worker('repair_gpu','large-v3');self.assertEqual(mm.task()['status'],'done');self.assertEqual(run.call_count,2);self.assertEqual(run.call_args_list[0].args[0][-1],'nvidia-cuda-runtime-cu12==12.9.79');self.assertEqual(run.call_args_list[1].args[0][-1],'check')

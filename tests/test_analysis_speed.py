@@ -27,7 +27,7 @@ class AnalysisSpeedTests(unittest.TestCase):
             cpu.transcribe.return_value=([SimpleNamespace(text='hello',end=.8,words=[SimpleNamespace(word='hello',start=.1,end=.5)])],None)
             events=[]
             with patch.object(tr,'DATA_DIR',Path(d)),patch.object(tr,'_extract_wav_slice'),patch.object(tr,'_get_whisper_model',side_effect=[(gpu,'cuda'),(cpu,'cpu')]),patch.object(tr,'_CUDA_WORKS',True),patch.object(tr,'_CUDA_REASON',''):
-                text,words=tr.transcribe_clip_range(p,2,3,'base',fast=True,progress=lambda *v:events.append(v))
+                text,words=tr.transcribe_clip_range(p,2,3,'large-v3-turbo',fast=True,progress=lambda *v:events.append(v))
                 self.assertFalse(tr._CUDA_WORKS)
             self.assertEqual(text,'hello');self.assertEqual(words[0].start,2.1);self.assertEqual(cpu.transcribe.call_args.kwargs['beam_size'],1)
             self.assertTrue(any('CUDA DLL missing' in e[2] for e in events));self.assertEqual(events[-1][:2],(1,1))
@@ -37,7 +37,7 @@ class AnalysisSpeedTests(unittest.TestCase):
         def fake(path,a,b,model,**kw):
             kw['progress'](b-a,b-a,'CPU INT8');return 'hi',[WordTiming(word='hi',start=a,end=a+.1)]
         with patch.object(tr,'transcribe_clip_range',side_effect=fake):
-            segs=tr.transcribe_ranges(Path('fake'),[(10,110),(200,210)],'base',fast=True,progress=lambda *x:events.append(x))
+            segs=tr.transcribe_ranges(Path('fake'),[(10,110),(200,210)],'large-v3-turbo',fast=True,progress=lambda *x:events.append(x))
         self.assertEqual([s['start'] for s in segs],[10,100,200]);self.assertEqual(events[-1],(110,110,'CPU INT8'))
     def test_fast_shortlist_vs_full(self):
         with tempfile.TemporaryDirectory() as d:

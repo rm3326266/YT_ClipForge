@@ -60,7 +60,7 @@ class AnalyzeRequest(BaseModel):
     source_resolution: Literal[480,720,1080] = 720
     analysis_mode: Literal['fast','full'] = 'fast'
     use_whisper: bool = True
-    whisper_model: Literal['tiny','base','small','medium','large-v3','turbo'] = 'small'
+    whisper_model: Literal['large-v3','large-v3-turbo'] = 'large-v3'
     use_semantic: bool = True
     ai_discovery: bool = False
     analysis_prompt: str = Field(default="", max_length=1000)
@@ -76,11 +76,6 @@ class AnalyzeRequest(BaseModel):
         if self.ai_discovery and self.use_whisper:
             self.analysis_mode = "full"
         return self
-
-class TranscriptClipRequest(BaseModel):
-    first_id: int = Field(ge=0)
-    last_id: int = Field(ge=0)
-    clip_id: Optional[str] = Field(default=None, max_length=64)
 
 class ClipUpdateRequest(BaseModel):
     status: Optional[ClipStatus] = None
@@ -135,7 +130,7 @@ class VideoJob(BaseModel):
     message: str = ''
     error: Optional[str] = None
     warnings: list[str] = Field(default_factory=list)
-    whisper_model: str = 'small'
+    whisper_model: str = 'large-v3'
     use_whisper: bool = True
     analysis_mode: Literal['fast','full'] = 'full'
     analysis: dict = Field(default_factory=dict)

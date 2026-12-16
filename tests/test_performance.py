@@ -29,9 +29,9 @@ class PerformanceTests(unittest.TestCase):
             p=Path(d)/'media';p.write_bytes(b'test')
             model=Mock();model.transcribe.return_value=([SimpleNamespace(text='hello',words=[SimpleNamespace(word='hello',start=.1,end=.5)])],None)
             with patch.object(transcriber,'DATA_DIR',Path(d)),patch.object(transcriber,'_extract_wav_slice'),patch.object(transcriber,'_get_whisper_model',return_value=(model,'cpu')):
-                first=transcriber.transcribe_clip_range(p,2,3,'base');second=transcriber.transcribe_clip_range(p,2,3,'base')
+                first=transcriber.transcribe_clip_range(p,2,3,'large-v3-turbo');second=transcriber.transcribe_clip_range(p,2,3,'large-v3-turbo')
                 self.assertEqual(first,second);self.assertEqual(model.transcribe.call_count,1);self.assertEqual(first[1][0].start,2.1)
-                transcriber.transcribe_clip_range(p,2,3,'small');self.assertEqual(model.transcribe.call_count,2)
+                transcriber.transcribe_clip_range(p,2,3,'large-v3');self.assertEqual(model.transcribe.call_count,2)
     def test_fast_720p_all_layouts_and_stage_reporting(self):
         with tempfile.TemporaryDirectory() as d,patch.object(editor,'EXPORTS_DIR',Path(d)/'exports'):
             p=Path(d)/'video.mp4';subprocess.run([get_ffmpeg_exe(),'-v','error','-y','-f','lavfi','-i','testsrc2=size=640x360:rate=24:duration=3','-c:v','libx264',str(p)],check=True,timeout=30)

@@ -25,17 +25,15 @@ class IntelligenceTest(unittest.TestCase):
     def test_speaker_word_assignment(self):
         rows=label_segments(CAPS,[(0,2,'A'),(2,22,'B'),(35,45,'C')]);self.assertEqual([x['speaker'] for x in rows],['A','B','B','C']);self.assertEqual(rows[1]['text'],'quiet insight')
         result=find_segments(rows,50,'QUIET','B');self.assertEqual(result['total'],1);self.assertEqual(result['speakers'],['A','B','C']);self.assertEqual(result['segments'][0]['id'],1)
-    def test_transcript_api_edit_and_persistence(self):
+    def test_retired_transcript_api_and_internal_persistence(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(jm,'JOBS_DIR',Path(folder)/'jobs'), patch.object(jm,'_JOBS',{}):
             path=Path(folder)/'video.mp4';path.write_bytes(b'mock')
             job=VideoJob(job_id='abcde123',url='',video_id='local',title='Talk',duration=50,authorized=True,video_path=str(path),status='ready',full_transcript_ready=True)
             jm._save_job(job);jm.store().save_transcript(job.job_id,CAPS)
             client=TestClient(app);base='/api/jobs/abcde123/transcript'
-            response=client.get(base,params={'q':'conclusion'});self.assertEqual(response.status_code,200);self.assertEqual(response.json()['segments'][0]['id'],1)
-            response=client.post(base+'/clip',json={'first_id':0,'last_id':1});self.assertEqual(response.status_code,200,response.text);clip=response.json()['clips'][0];self.assertEqual(clip['duration'],22);self.assertEqual(len(clip['words']),3)
-            response=client.post(base+'/clip',json={'first_id':1,'last_id':1,'clip_id':clip['id']});self.assertEqual(response.status_code,200,response.text);self.assertEqual(jm.store().load(job.job_id).clips[0].start,10)
-            self.assertEqual(client.post(base+'/clip',json={'first_id':2,'last_id':1}).status_code,400)
-            jm.get_job(job.job_id).status='rendering';self.assertEqual(client.post(base+'/clip',json={'first_id':0,'last_id':1}).status_code,409)
+            self.assertEqual(client.get(base).status_code,404)
+            self.assertEqual(client.post(base+'/clip',json={'first_id':0,'last_id':1}).status_code,404)
+            self.assertEqual(jm.store().transcript(job.job_id),CAPS)
     def test_worker_discovery_and_speaker_persistence(self):
         import threading
         with tempfile.TemporaryDirectory() as folder:
