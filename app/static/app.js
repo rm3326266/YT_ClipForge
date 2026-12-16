@@ -132,6 +132,7 @@ function updateCounts(job) {
   const ignored = clips.filter((c) => c.status === "ignored").length;
 
   els.cntAll.textContent = clips.length;
+  document.getElementById("cntNeedsReview").textContent=clips.filter(c=>c.quality_review?.review_required).length;
   els.cntPending.textContent = pending;
   els.cntAccepted.textContent = accepted;
   els.cntIgnored.textContent = ignored;
@@ -192,7 +193,7 @@ function sourceControls(){
   document.getElementById("finalSpeakerNote").textContent=job?.speaker?.error||(job?.speaker?.status==="done"?`${job.speaker.speakers??0} speakers identified. Results saved.`:job?.speaker?.stage)||(state.system?.diarization_configured===false?"Optional: download Community-1 in Developer to identify speakers, or render now.":"Optional; skip directly to rendering if speaker labels are not needed.");
   document.getElementById("emptyState").classList.toggle("hidden",!running||hasClips);
   document.getElementById("cancelBtn").classList.toggle("hidden",!isBusy()&&!state.upload);
-  document.getElementById("topicPanel").classList.toggle("hidden",!review||!job?.topics?.length);
+  document.getElementById("topicPanel").classList.toggle("hidden",running||!job?.topics?.length);
   const topicKey=JSON.stringify(job?.topics||[]); const topicRows=document.getElementById("topicRows");
   if(topicRows.dataset.key!==topicKey){topicRows.dataset.key=topicKey;topicRows.replaceChildren();for(const t of job?.topics||[]){const r=document.createElement("p");r.textContent=`${fmtTime(t.start)} – ${fmtTime(t.end)} · ${t.title}`;topicRows.append(r);}document.getElementById("topicCount").textContent=`(${job?.topics?.length||0})`;}
 
@@ -209,14 +210,19 @@ function sourceControls(){
   const exported=clips.some(c=>c.render_status==="done"&&c.export_url);
   document.getElementById("bundleBtn").disabled=busy||!exported;
   els.openExportsBtn.disabled=busy||(!exported&&!job?.report_ready);
+  const canRetry=modern&&job?.full_transcript_ready&&job?.authorized&&!running;
+  document.getElementById("analysisTools").classList.toggle("hidden",!canRetry);
+  document.getElementById("retryAiBtn").disabled=!canRetry;
+  document.getElementById("analysisReportBtn").disabled=!canRetry;
+  document.getElementById("analysisToolNote").textContent=job?.report_error|| (canRetry?"Retry creates a new project without downloading or retranscribing.":"");
   const reportBtn=document.getElementById("reportBtn"), reportNote=document.getElementById("reportNote");
   reportBtn.classList.toggle("hidden",running||!job?.report_ready);
   reportBtn.disabled=running||!job?.report_ready;
   reportNote.classList.toggle("hidden",running||!(job?.report_ready||job?.report_error));
-  reportNote.textContent=job?.report_error|| (job?.report_ready?"Latest render batch snapshot · saved with exports.":"");
+  reportNote.textContent=job?.report_error|| (job?.report_ready?"Latest analysis or render snapshot · saved with exports.":"");
   for(const el of [els.selectVisibleBtn,els.acceptSelectedBtn,els.ignoreSelectedBtn,els.acceptTopBtn])el.disabled=busy||!hasClips;
   els.acceptSelectedBtn.disabled=els.ignoreSelectedBtn.disabled=busy||(modern&&speakerActive)||!state.selectedIds.size;
-  els.acceptTopBtn.disabled=busy||(modern&&speakerActive)||!clips.some(c=>c.score>=80&&c.status!=="accepted");
+  els.acceptTopBtn.disabled=busy||(modern&&speakerActive)||!clips.some(c=>c.score>=80&&!c.quality_review?.review_required&&c.status!=="accepted");
   document.querySelectorAll("#filterTabs button,#clipsGrid button,#clipsGrid input").forEach(el=>el.disabled=busy||(modern&&speakerActive));
   document.querySelectorAll("#clipsGrid a[download]").forEach(el=>{el.tabIndex=busy?-1:0;el.setAttribute("aria-disabled",String(busy));});
   document.getElementById("analysisPrompt").disabled=busy||speakerActive||!document.getElementById("customPromptEnabled").checked;
@@ -293,11 +299,12 @@ function getVisibleClips(job) {
   const clips = job?.clips || [];
   if(job?.pipeline==="ai_first"&&state.exportStage===job.job_id)return clips.filter(c=>c.status==="accepted");
   if (state.filter === "all") return clips;
+  if (state.filter === "needs-review") return clips.filter(c=>c.quality_review?.review_required);
   return clips.filter((c) => c.status === state.filter);
 }
 
 function renderJob(job, polling = false) {
-  if(state.currentJob?.job_id!==job?.job_id){state.exportStage=job?.pipeline==="ai_first"&&(["done","partial","rendering"].includes(job.status)||job.report_ready||job.report_error)?job.job_id:null;state.filter="all";}
+  if(state.currentJob?.job_id!==job?.job_id){state.exportStage=job?.pipeline==="ai_first"&&(["done","partial","rendering"].includes(job.status))?job.job_id:null;state.filter="all";}
   state.currentJob = job;
   if(job){const card=state.hubProjects.find(p=>p.job_id===job.job_id);if(card){Object.assign(card,{status:job.status,progress:job.progress,message:job.message,clip_count:job.clips?.length||0,accepted_count:job.clips?.filter(c=>c.status==="accepted").length||0,exported_count:job.clips?.filter(c=>c.render_status==="done").length||0});if(document.getElementById("projectHub").open)renderHub();}}
   updateBanner(job);
@@ -308,9 +315,10 @@ function renderJob(job, polling = false) {
     state.gridKey = null;
     els.jobContent.classList.add("hidden");
     els.emptyState.classList.remove("hidden");
-    if (job && ["ready", "done"].includes(job.status)) {
+    if (job && (["ready", "done"].includes(job.status)||job.full_transcript_ready&&!isBusy())) {
       els.emptyState.classList.add("hidden");
       els.jobContent.classList.remove("hidden");
+      els.videoTitle.textContent=job.title;els.videoChannel.textContent=job.channel||"";els.videoDuration.textContent=fmtTime(job.duration||0);
     }
     updateCounts(job);
     return;
@@ -372,7 +380,7 @@ function buildClipCard(job, clip) {
     state.selectedIds.has(clip.id) ? "checked" : ""
   } />
         <strong>#${clip.index}</strong>
-        <span class="score-pill">Score ${clip.score}/100</span>
+        <span class="score-pill">Score ${clip.score}/100</span>${clip.quality_review?.review_required?'<span class="signal-pill">Needs review</span>':''}
       </div>
       <span class="status-pill ${clip.status}">${clip.status}</span>
     </div>
@@ -651,7 +659,7 @@ els.ignoreSelectedBtn.onclick = () => batchSet("ignored");
 
 els.acceptTopBtn.onclick = async () => {
   if (!state.currentJob || locked()) return;
-  const ids = state.currentJob.clips.filter((c) => c.score >= 80).map((c) => c.id);
+  const ids = state.currentJob.clips.filter((c) => c.score >= 80&&!c.quality_review?.review_required).map((c) => c.id);
   if (ids.length === 0) return alert("No clips with score 80+ found.");
   const job = await api(`/api/jobs/${state.currentJob.job_id}/clips/batch-status`, {
     method: "POST",
@@ -745,6 +753,19 @@ document.getElementById("cancelBtn").onclick=async()=>{
   try{renderJob(await api(`/api/jobs/${jid}/cancel`,{method:"POST"}));}
   catch(e){put("statusMsg",e.message);}
   finally{state.cancelling=false;sourceControls();if(isBusy()||speakerBusy())startPolling(jid);}
+};
+document.getElementById("retryAiBtn").onclick=async()=>{
+  if(locked()||speakerBusy()||!state.currentJob?.full_transcript_ready)return;
+  const job=state.currentJob;
+  if(!confirm("Create a new AI analysis project using the saved transcript? Existing edits and exports are preserved."))return;
+  state.starting=true;sourceControls();
+  try{const newJob=await api(`/api/jobs/${job.job_id}/retry-ai`,{method:"POST",body:JSON.stringify({pipeline:"ai_first",authorized:true,analysis_prompt:job.analysis_prompt||"",visual_model:job.visual_model||"",min_duration:Number(document.getElementById("minClipDuration").value)||8,max_duration:Number(document.getElementById("maxClipDuration").value)||120})});state.exportStage=null;renderJob(newJob);startPolling(newJob.job_id);}
+  catch(e){put("statusMsg",e.message);}finally{state.starting=false;sourceControls();}
+};
+document.getElementById("analysisReportBtn").onclick=async()=>{
+  const job=state.currentJob;if(locked()||speakerBusy()||!job?.full_transcript_ready)return;
+  try{const updated=await api(`/api/jobs/${job.job_id}/diagnostic-report`,{method:"POST"});renderJob(updated);if(!updated.report_ready)throw Error(updated.report_error||"Report unavailable");window.location.href=`/api/jobs/${job.job_id}/diagnostic-report`;}
+  catch(e){put("statusMsg",e.message);}
 };
 document.getElementById("reportBtn").onclick=()=>{if(state.currentJob?.report_ready&&!locked()&&!speakerBusy())window.location.href=`/api/jobs/${state.currentJob.job_id}/diagnostic-report`;};
 document.getElementById("bundleBtn").onclick=()=>{if(state.currentJob&&!locked())window.location.href=`/api/jobs/${state.currentJob.job_id}/bundle`;};

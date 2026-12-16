@@ -1,12 +1,10 @@
-YT ClipForge 4.3.2 — verification record
+YT ClipForge 4.3.3 — verification record
 
-Broad regression: 135 passed, 1 deselected, 2 existing FastAPI deprecation warnings (38.51 s).
-Command: python -m pytest -q --disable-warnings -k 'not test_render_short_clip_synthetic'
-The multi-layout synthetic renderer was excluded after an earlier full-suite attempt did not finish. Isolated rerun: 1 passed (8.37 s), including real FFmpeg encoding.
-After final reviewer-validation and boundary-refinement regression addition: 23 passed (3.27 s) across test_story_intelligence_432.py, test_ai_first.py, test_diagnostic_report_428.py.
-The final targeted run includes 11 new v4.3.2 tests; 126 original tests were exercised across the broad and isolated runs, with three AI mock tests updated for tagged IDs/review and browser test asset versions updated. 137 distinct tests exercised across these runs; no single final full-suite rerun after the last narrowly scoped review change.
-Real media checks include the existing four-clip render, multi-layout synthetic render, and actual JPEG frame extraction. Python compileall and node --check for every static JavaScript file passed.
+Full regression run: 141 passed, 1 failed, 2 FastAPI deprecation warnings (46.06 s). Failure: existing CUDA inference failure test expected a runtime-wide fallback after a missing DLL. Corrected handling to retain global disablement for missing runtime libraries while permitting later model-specific retries after allocation failures.
+Final targeted run after correction: 27 passed, 2 warnings (3.25 s).
+Command: python -m pytest -q tests/test_analysis_speed.py tests/test_reliability_433.py tests/test_story_intelligence_432.py tests/test_ai_first.py --disable-warnings
+Five new tests exercise schema transport and disabled thinking, the observed pair-fragment/all-zero/failed-chapter pattern using synthetic data, context-aware recovery and sanitized Turbo failure, saved-transcript AI retry with zero-clip diagnostic output, and required tag migration.
+The full suite was not rerun after the final correction; do not describe the results as a single 142/142 full-suite pass.
+Python compilation and JavaScript syntax checks passed.
 
-Actual user diagnostic report: parsed 150 source segments; local quality detector flagged 18 segments totaling 189.31 seconds out of 587 seconds. This is a detector result only, not a ground-truth ASR accuracy measurement. The report/source content is not included in the release archive.
-
-Live Faster-Whisper/Apex/Turbo, Silero VAD, Qwen/Ollama and vision inference were not available for execution in this environment; model-dependent tests use mocks. No original MP4 was supplied. No measured clip-count or quality improvement can be claimed for the real NOT YOUR TYPE video. Windows PyWebView, physical RTX CUDA/VRAM, NVENC/QSV, and live downloads were not verified. Vision requires an installed compatible local model. Visual notes sample three frames, not all frames. The quality rubric, ASR flags and duration defaults are provisional.
+No live Ollama Qwen3.5 inference, Apex/Turbo inference, physical RTX VRAM/CUDA, Windows desktop runtime or live model download was tested. The user failure pattern was replayed using synthetic transcript rows, not the original video. Clip count and quality improvement are not proven. CPU offload is possible on 4 GB VRAM. User JSON, videos, caches, credentials and generated project data are excluded from the release.

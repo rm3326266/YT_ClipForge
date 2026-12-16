@@ -65,8 +65,8 @@ def caption_text(ass):
 
 def build_report(job, transcript, batch_ids, status, batch_error=None):
     rows=segments_for(transcript,job.duration)
-    lines=['YT ClipForge 4.3.2 — POST-RENDER DIAGNOSTIC REPORT',
-           'Snapshot of the latest render attempt; subsequent edits are not reflected.',
+    lines=['YT ClipForge 4.3.3 — '+('ANALYSIS DIAGNOSTIC REPORT' if status.startswith('analysis-') else 'POST-RENDER DIAGNOSTIC REPORT'),
+           'Snapshot of the latest analysis or render attempt; subsequent edits are not reflected.',
            'Transcript is saved ASR output, not a new transcription of encoded audio. Times are source-relative unless specified.',
            'Do not share without reviewing transcript and personal information.', '', '1. PROJECT INFORMATION',
            f'Project ID: {job.job_id}', f'Title: {job.title}', f'Channel: {job.channel or "Unknown"}',
@@ -96,9 +96,11 @@ def build_report(job, transcript, batch_ids, status, batch_error=None):
             lines.append(f"- Batch {p['batch']}; segment IDs {p.get('first_id')}–{p.get('last_id')}; score {p.get('score')}; {p['validation']}; ID {p.get('candidate_id','none')}")
             if 'start' in p: lines.append(f"  Source: {span(p['start'],p['end'])}")
             lines.append(f"  Title: {p.get('title','')} | Reason: {p.get('reason','')}")
-            for k in ('raw_first_id','raw_last_id','origin','topic','recovery_of','quality_review','duplicate_of','boundary_refinement','refined_start','refined_end'):
+            for k in ('raw_first_id','raw_last_id','origin','topic','recovery_of','quality_review','duplicate_of','boundary_refinement','context_expansion','refined_start','refined_end'):
                 if k in p:lines.append(f'  {k}: '+json.dumps(p[k],ensure_ascii=False))
         if not job.ai_proposals: lines.append('No raw proposals.')
+    lines.append('Story coverage: '+json.dumps(job.story_coverage,ensure_ascii=False))
+    lines.append('Reused transcript from project: '+str(job.analysis_source_job or 'None'))
     lines.append('Final ranked candidates (after merge/ranking):')
     for c in job.clips:
         s=c.discovery_snapshot

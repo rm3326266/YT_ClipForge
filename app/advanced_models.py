@@ -6,7 +6,7 @@ from app.config import DATA_DIR, BASE_DIR
 from app.process_utils import quiet_process_options
 from app.dev_settings import log
 
-OLLAMA='qwen2.5:3b'
+OLLAMA='qwen3.5:4b'
 SPEAKER='community-1'
 REPO='pyannote/speaker-diarization-community-1'
 MODELS_DIR=DATA_DIR/'models'
@@ -52,10 +52,9 @@ def ollama_tags():
     except Exception: return None
 
 def ollama_model():
-    external=os.getenv('CLIPFORGE_OLLAMA_MODEL','').strip()
-    if external: return external
-    # Persistent marker is written after successful pull, not on merely detecting a service.
-    return OLLAMA if (MODELS_DIR/'ollama-model.ok').is_file() else ''
+    # Do not accept the previous model's marker or an environment override.
+    return OLLAMA if any(x.get('name',x.get('model'))==OLLAMA for x in ollama_tags() or []) else ''
+
 
 def ollama_exe():
     exe=shutil.which('ollama')
@@ -167,18 +166,18 @@ def download_speaker(run,update,token='',force=False):
     (MODELS_DIR/'speaker-weights.ok').write_text('ok',encoding='utf-8')
 
 def pull_ollama(run,update):
-    update(stage='Downloading / refreshing Qwen2.5 3B · see live logs')
+    update(stage='Downloading / refreshing Qwen3.5 4B · see live logs')
     run([sys.executable,'-u','-m','app.download_telemetry','ollama',OLLAMA],3600,'Ollama download',cancellable=True)
     if not any(x.get('name',x.get('model'))==OLLAMA for x in ollama_tags() or []):raise RuntimeError('Ollama model not present after download')
     MODELS_DIR.mkdir(parents=True,exist_ok=True); (MODELS_DIR/'ollama-model.ok').write_text('ok',encoding='utf-8')
 
 def preload_ollama():
-    result=request('/api/generate',{'model':OLLAMA,'prompt':'','stream':False,'keep_alive':-1},timeout=180)
+    result=request('/api/generate',{'model':OLLAMA,'prompt':'','stream':False,'keep_alive':-1,'think':False,'options':{'num_ctx':4096}},timeout=180)
     if result.get('error') or not result.get('done'):raise RuntimeError(result.get('error','Ollama preload incomplete'))
     MODELS_DIR.mkdir(parents=True,exist_ok=True); (MODELS_DIR/'ollama-model.ok').write_text('ok',encoding='utf-8')
 
 def release_ollama(model=None,strict=False):
-    model=model or ollama_model()
+    model=model or OLLAMA
     if not model:return
     try:request('/api/generate',{'model':model,'prompt':'','stream':False,'keep_alive':0},timeout=10)
     except Exception as e:

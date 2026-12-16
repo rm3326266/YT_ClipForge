@@ -113,6 +113,81 @@ def merge_ranges(ranges):
     return merged
 
 
+def _finish_ai_analysis(jid,req,captions,path,model,quality,refresh=False):
+    ranges={'Identifying video type':(79,81),'Mapping topics':(81,85),'Reconciling story map':(85,88),'Discovering stories and clips':(88,92),'Recovering candidates':(92,94),'Reviewing visual context':(94,95),'Evaluating clips':(95,98),'Merging and ranking':(98,99)}
+    started=time.time(); clock=time.monotonic(); last_stage=None
+    def ai_progress(stage,done,total,device,metrics):
+        nonlocal clock,last_stage
+        _check_cancel(jid)
+        if stage!=last_stage:log('Analysis',stage);clock=time.monotonic();last_stage=stage
+        low,high=ranges[stage]; ratio=min(1,max(0,done/total)) if total else 0
+        with _JOBS_LOCK:
+            job=_JOBS[jid];job.progress=max(job.progress,int(low+(high-low)*ratio));job.message=stage
+            job.analysis=dict(stage=stage,device=device,processed_seconds=done,total_seconds=total,percent=round(ratio*100,1),eta_seconds=None,speed=None,stage_elapsed=round(time.monotonic()-clock,1),started_at=started,updated_at=time.time(),unit='batches',**metrics);_save_job(job)
+    job=_JOBS[jid]
+    visual=(lambda ranges:visual_review.review_candidates(path,model,req.visual_model.strip(),ranges,check=lambda:_check_cancel(jid),progress=ai_progress,warn=lambda msg:_warning(jid,msg))) if req.visual_model.strip() else None
+    kwargs=dict(check=lambda:_check_cancel(jid),progress=ai_progress,warn=lambda msg:_warning(jid,msg),visual=visual,quality=quality)
+    if refresh:kwargs['refresh']=True
+    result=ai_first.analyze(captions,job.duration,job.title,model,req.analysis_prompt,req.min_duration,req.max_duration,**kwargs)
+    clips=result['clips']
+    for rank,c in enumerate(clips,1):
+        c.index=rank;c.preview_url=f'/api/jobs/{jid}/video#t={c.start},{c.end}';c.discovery_snapshot=snapshot_candidate(c)
+    _check_cancel(jid)
+    if developer_settings().release_after_job:model_manager.release_all()
+    with _JOBS_LOCK:
+        _check_cancel(jid)
+        # Keep the reservation while the report is written.
+        _update_job(jid,clips=clips,ai_proposals=result.get('proposals'),ai_profile=result.get('profile',{}),topics=result['topics'],ai_category=result['category'],ai_failed_batches=result['failed_batches'],story_coverage=result.get('coverage',[]))
+        report=_write_diagnostic_report(job,[],'analysis-only')
+        _update_job(jid,status='ready' if clips or not result['failed_batches'] else 'error',progress=100,analysis={**job.analysis,'stage':'Analysis complete','percent':100,'finished_at':time.time(),'eta_seconds':None},message=f'Found {len(clips)} AI candidates across {len(result["topics"])} topics. Review before rendering.'+(' Some AI batches failed; use Retry AI analysis.' if result['failed_batches'] else ''),**report)
+    _SPEAKER_CANCEL.pop(jid,None)
+
+
+def retry_ai_analysis(jid,req):
+    # Clone the project to preserve the original candidate decisions and exports.
+    with _JOBS_LOCK:
+        source=get_job(jid)
+        if not source:raise ValueError('Project not found.')
+        ensure_idle()
+        if source.pipeline!='ai_first' or not source.authorized or not source.full_transcript_ready:raise ValueError('A completed, authorized AI-first transcript is required.')
+        captions=store().transcript(jid)
+        if not captions:raise ValueError('No saved transcript available.')
+        path=Path(source.video_path or '')
+        if not path.is_file():raise ValueError('Original media file is missing.')
+        model=am.ollama_model()
+        if not model:raise ValueError('Install Qwen3.5 4B and start Ollama first.')
+        new_id=uuid.uuid4().hex[:12]
+        job=VideoJob(pipeline='ai_first',job_id=new_id,url=source.url,video_id=source.video_id,title=source.title,channel=source.channel,duration=source.duration,thumbnail=source.thumbnail,video_path=str(path),video_stream_url=f'/api/jobs/{new_id}/video',authorized=True,status='analyzing',progress=79,message='Reusing saved transcript; retrying AI analysis',whisper_model=source.whisper_model,asr_device=source.asr_device,full_transcript_ready=True,transcript_ranges=source.transcript_ranges,transcript_quality=source.transcript_quality,ai_discovery=True,analysis_mode='full',analysis_prompt=req.analysis_prompt,visual_model=req.visual_model,ai_model_used=model,transfer={'phase':'local'},analysis_source_job=jid)
+        _save_job(job);store().save_transcript(new_id,captions);_JOBS[new_id]=job;_CANCEL[new_id]=threading.Event()
+    def worker():
+        try:
+            release_models();dia.release();_finish_ai_analysis(new_id,req,captions,path,model,source.transcript_quality,refresh=True)
+        except Exception as exc:
+            _analysis_failure(new_id,exc)
+    threading.Thread(target=worker,daemon=True).start()
+    return job
+
+
+def _analysis_failure(jid,exc):
+    from app.diagnostic_report import redact
+    cancelled=_CANCEL[jid].is_set() or isinstance(exc,RenderCancelled)
+    if developer_settings().release_after_job:model_manager.release_all()
+    with _JOBS_LOCK:
+        job=_JOBS[jid];error=redact(str(exc))[:1000]
+        report=_write_diagnostic_report(job,[],'analysis-cancelled' if cancelled else 'analysis-error',error)
+        _update_job(jid,status='cancelled' if cancelled else 'error',message='Analysis cancelled' if cancelled else 'Analysis failed: '+error,error=None if cancelled else error,**report)
+
+
+def refresh_diagnostic(jid):
+    with _JOBS_LOCK:
+        job=get_job(jid)
+        if not job:raise ValueError('Project not found.')
+        _editable(job)
+        if not job.full_transcript_ready:raise ValueError('No complete transcript available.')
+        if job.report_ready and (EXPORTS_DIR/jid/REPORT_NAME).is_file():return job
+        return _update_job(jid,**_write_diagnostic_report(job,[],'analysis-only',job.error))
+
+
 def _run_analysis_worker(jid,req,local_path=None,local_title=None):
     try:
         last_save=0.0
@@ -165,23 +240,7 @@ def _run_analysis_worker(jid,req,local_path=None,local_title=None):
             _check_cancel(jid);store().save_transcript(jid,captions)
             _update_job(jid,transcript_quality=quality,progress=79)
             release_models()
-            ranges={'Identifying video type':(79,81),'Mapping topics':(81,85),'Reconciling story map':(85,88),'Discovering stories and clips':(88,92),'Recovering candidates':(92,94),'Reviewing visual context':(94,95),'Evaluating clips':(95,98),'Merging and ranking':(98,99)}
-            def ai_progress(stage,done,total,device,metrics):
-                analysis(stage,done,total,device,*ranges[stage])
-                with _JOBS_LOCK:
-                    job=_JOBS[jid]; job.analysis.update(unit='batches',**metrics); _save_job(job)
-            visual=(lambda ranges:visual_review.review_candidates(path,model,req.visual_model.strip(),ranges,check=lambda:_check_cancel(jid),progress=ai_progress,warn=lambda msg:_warning(jid,msg))) if req.visual_model.strip() else None
-            result=ai_first.analyze(captions,duration,info['title'],model,req.analysis_prompt,req.min_duration,req.max_duration,check=lambda:_check_cancel(jid),progress=ai_progress,warn=lambda msg:_warning(jid,msg),visual=visual,quality=quality)
-            clips=result['clips']
-            for rank,c in enumerate(clips,1):
-                c.index=rank; c.preview_url=f'/api/jobs/{jid}/video#t={c.start},{c.end}'
-                c.discovery_snapshot=snapshot_candidate(c)
-            _check_cancel(jid)
-            if developer_settings().release_after_job: model_manager.release_all()
-            with _JOBS_LOCK:
-                _check_cancel(jid)
-                _update_job(jid,clips=clips,ai_proposals=result.get('proposals'),ai_profile=result.get('profile',{}),topics=result['topics'],ai_category=result['category'],ai_failed_batches=result['failed_batches'],status='ready' if clips or not result['failed_batches'] else 'error',progress=100,analysis={**_JOBS[jid].analysis,'stage':'Analysis complete','percent':100,'finished_at':time.time(),'eta_seconds':None},message=f'Found {len(clips)} AI candidates across {len(result["topics"])} topics. Review before rendering.'+(' Some AI batches failed; reuse the source to retry cached analysis.' if result['failed_batches'] else ''))
-            _SPEAKER_CANCEL.pop(jid,None)
+            _finish_ai_analysis(jid,req,captions,path,model,quality)
             return
         analysis('Scanning audio energy',0,duration,'CPU · FFmpeg',52,56)
         energy=compute_audio_energy_curve(path,duration,progress=lambda d,t:analysis('Scanning audio energy',d,t,'CPU · FFmpeg',52,56),check_cancel=lambda:_check_cancel(jid))
@@ -278,7 +337,10 @@ def _run_analysis_worker(jid,req,local_path=None,local_title=None):
         if developer_settings().release_after_job: model_manager.release_all()
         if _JOBS[jid].speaker.get('status') in _SPEAKER_BUSY: _update_job(jid,speaker={'status':'skipped','stage':'Analysis did not complete'})
         _SPEAKER_CANCEL.pop(jid,None)
-        _update_job(jid,status='cancelled' if cancelled else 'error',message='Analysis cancelled' if cancelled else f'Analysis failed: {e}',error=None if cancelled else str(e),transfer=metrics)
+        if _JOBS[jid].pipeline=='ai_first' and _JOBS[jid].full_transcript_ready:
+            _analysis_failure(jid,e)
+        else:
+            _update_job(jid,status='cancelled' if cancelled else 'error',message='Analysis cancelled' if cancelled else f'Analysis failed: {e}',error=None if cancelled else str(e),transfer=metrics)
 
 def _run_speaker_worker(jid):
     job=get_job(jid); event=_SPEAKER_CANCEL.setdefault(jid,threading.Event())

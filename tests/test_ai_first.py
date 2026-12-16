@@ -46,7 +46,7 @@ class AIFirstTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d,patch.object(ai_first,'device_info',return_value='RTX'):
             r=ai_first.analyze(caps,900,'Talk','qwen','',18,56,ask=ask,cache_dir=d)
             self.assertGreater(len(r['clips']),25);self.assertTrue(all(c.end<=900 for c in r['clips']));self.assertEqual(r['failed_batches'],0);self.assertEqual(len(r['topics']),1)
-            n=len(calls);r2=ai_first.analyze(caps,900,'Talk','qwen','',18,56,ask=ask,cache_dir=d);self.assertEqual(len(calls),n);self.assertEqual(len(r2['clips']),len(r['clips']))
+            n=len(calls);r2=ai_first.analyze(caps,900,'Talk','qwen','',18,56,ask=ask,cache_dir=d);self.assertGreater(len(calls),n);self.assertEqual(len(r2['clips']),len(r['clips']))
 
     def test_failed_batches_keep_successful_candidates(self):
         caps=transcript(90); warns=[]
@@ -89,7 +89,7 @@ class AIFirstUI(unittest.TestCase):
     def test_stage_based_workspace(self):
         import shutil
         static=Path(__file__).resolve().parents[1]/'app'/'static'
-        html=(static/'index.html').read_text().replace('<script src="/static/app.js?v=432"></script>','').replace('<script src="/static/developer.js?v=432"></script>','').replace('<link rel="stylesheet" href="/static/styles.css?v=432" />','')
+        html=(static/'index.html').read_text().replace('<script src="/static/app.js?v=433"></script>','').replace('<script src="/static/developer.js?v=433"></script>','').replace('<link rel="stylesheet" href="/static/styles.css?v=433" />','')
         with sync_playwright() as pw:
             browser=pw.chromium.launch(headless=True,executable_path=shutil.which('chromium') or None,args=['--no-sandbox']);page=browser.new_page(viewport={'width':1380,'height':880});page.set_default_timeout(5000);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
             page.set_content(html);page.add_style_tag(content=(static/'styles.css').read_text())

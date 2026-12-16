@@ -4,7 +4,7 @@
 
 ClipForge analyzes long-form videos, ranks promising moments, lets you approve clips in batches, and renders captioned vertical MP4s. Built with Python, FastAPI, vanilla JavaScript, Faster-Whisper, OpenCV and FFmpeg.
 
-**Version:** 4.3.2 · Windows-first · Local desktop application
+**Version:** 4.3.3 · Windows-first · Local desktop application
 
 ## Features
 
@@ -16,7 +16,18 @@ ClipForge analyzes long-form videos, ranks promising moments, lets you approve c
 - CUDA Whisper inference where available; verified NVIDIA NVENC, Intel Quick Sync and CPU encoder selection with fallback.
 - Persistent bottom progress dock, stage-specific throughput and ETA where measurable, cancellation and automatic control locking. Video players are preserved across active render polls.
 
-## New in v4.3.2 — Story-first intelligence
+## New in v4.3.3 — Qwen3.5 and analysis reliability
+
+- Qwen3.5 4B (`qwen3.5:4b`) is the required local analysis model. An older Qwen2.5 tag no longer satisfies setup. Existing model files are not deleted. Update Ollama if it cannot load the new tag. Approve the missing model download in first-launch setup, or run `ollama pull qwen3.5:4b` yourself.
+- Pass actual JSON schemas to Ollama for profile, topic, proposal and review outputs. Disable thinking for Qwen3.5 structured generation; retry malformed/truncated output with lower temperature, larger output allowance and concise instructions. Do not reuse malformed, empty, out-of-range or all-zero review responses as successful cache hits.
+- Select complete semantic chapters, expand short fragments within their chapter, and retry uncovered eligible chapters individually. Ask the model to isolate sponsor pitches, discount codes and paid promotions. Recognized ad, intro and outro chapters are excluded; the topic map remains imperfect.
+- Preserve valid-duration candidates with weak or all-zero semantic scores as **Needs review** instead of silently deleting them. Explicit promotional/filler exclusions still apply. Needs-review clips are excluded from the automatic Accept Top action but may be manually accepted.
+- Recovery merges nearby suspicious speech regions, decodes with surrounding context, and only replaces the target region. Try installed Turbo after releasing the primary model; record sanitized failure reasons and preserve unresolved gaps. Do not assume CUDA runtime errors and model-specific allocation failures are identical. Recovery does not establish ground-truth accuracy.
+- **Retry AI analysis (reuse transcript)** creates a new project with the saved transcript, source and quality metadata; it bypasses the old AI cache and does not download or retranscribe the source. Original clips, edits and exports remain intact. This action requires the original source file and a complete saved transcript.
+- Download a diagnostic TXT after AI analysis, including when no clips are found or analysis fails after transcription. Reports contain the saved transcript, coverage, proposals, recovery outcomes and review results. Rendering still updates the diagnostic report with export details. Review the report for sensitive content before sharing.
+- Keep `.venv`, `data`, `exports` and model caches when upgrading. No new Python dependencies are introduced. Model accuracy, actual Qwen3.5 inference, download and GPU fit still require local validation.
+
+## Historical: v4.3.2 — Story-first intelligence
 
 - **ASR reliability:** inspect full saved transcription for repetitive tokens/phrases, sparse text, invalid word timings and low confidence when available. Use speech detection for gaps of at least 4 seconds. Retry flagged regions with an independent decoding context; if the retry is not better, try already-installed Turbo where available. Preserve failed regions and flag them; do not automatically download models. Existing first-pass ASR cache is reused; recovered slices have their own cache. Flagged text is not proof of hallucination; legitimate repetition and silence are possible.
 - **Story map:** classify genre, presentation format, tone and narrative style; build bounded chronological local topic maps and reconcile adjacent summaries before discovering clips within semantic stories. For very long stories, retain overlapping bounded windows. Ads/intros/outros recognized by the map are skipped. Unmapped ranges remain eligible for analysis.

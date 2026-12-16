@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>YT ClipForge 4.3.2 — Viral Shorts Studio</title>
-  <link rel="stylesheet" href="/static/styles.css?v=432" />
+  <title>YT ClipForge 4.3.3 — Viral Shorts Studio</title>
+  <link rel="stylesheet" href="/static/styles.css?v=433" />
 </head>
 <body>
   <nav class="studio-nav" aria-label="Workspace navigation"><div><button id="studioTab" class="btn ghost sm nav-active">Studio</button><button id="developerTab" class="btn ghost sm">Developer</button></div><span id="resourceSummary" class="hidden">Local processing</span><button id="logsToggle" class="btn ghost sm" aria-expanded="false">Live logs ▴</button></nav>
@@ -13,7 +13,7 @@
       <div class="logo">CF</div>
       <div>
         <h1>YT ClipForge</h1>
-        <p class="subtitle">SHORTS STUDIO <span class="version">4.3.2</span></p>
+        <p class="subtitle">SHORTS STUDIO <span class="version">4.3.3</span></p>
       </div>
     </div>
 
@@ -61,6 +61,7 @@
         <p id="hubMessage" class="panel-sub" role="status">Open a saved project or reuse a cached source.</p>
         <div id="hubItems" class="hub-grid"></div>
       </details>
+      <div id="analysisTools" class="hub-toolbar hidden"><button id="retryAiBtn" class="btn primary sm">Retry AI analysis (reuse transcript)</button><button id="analysisReportBtn" class="btn ghost sm">Download diagnostic report (.txt)</button><span id="analysisToolNote" class="hub-detail"></span></div>
       <div id="emptyState" class="empty-state hidden">
         <div class="empty-card">
           <h2 id="processingHeading">Analyzing your video</h2>
@@ -87,6 +88,7 @@
         <details id="topicPanel" class="panel project-hub hidden"><summary>AI topic map <span id="topicCount"></span></summary><div id="topicRows"></div></details><div id="reviewActions" class="hub-toolbar hidden"><button id="finalizeClips" class="btn primary">Finalize accepted clips →</button><span class="hub-detail">Accept the clips you want to export.</span></div><div class="batch-toolbar">
           <div class="filter-tabs" id="filterTabs">
             <button class="tab active" data-filter="all">All (<span id="cntAll">0</span>)</button>
+            <button class="tab" data-filter="needs-review">Needs review (<span id="cntNeedsReview">0</span>)</button>
             <button class="tab" data-filter="pending">Pending (<span id="cntPending">0</span>)</button>
             <button class="tab" data-filter="accepted">Accepted (<span id="cntAccepted">0</span>)</button>
             <button class="tab" data-filter="ignored">Ignored (<span id="cntIgnored">0</span>)</button>
@@ -240,8 +242,8 @@
   <div class="hub-toolbar"><strong id="speakerStage">Speaker analysis</strong><span id="speakerPercent"></span><progress id="speakerProgress" max="100" style="flex:1"></progress></div>
   <div class="hub-toolbar hub-detail"><span>Device: <b id="speakerDevice">—</b></span><span>Processed: <b id="speakerProcessed">—</b></span><span>Speed: <b id="speakerSpeed">—</b></span><span>Stage elapsed: <b id="speakerElapsed">—</b></span><span>Total runtime: <b id="speakerTotal">—</b></span><span>Stage ETA: <b id="speakerEta">—</b></span></div><small id="speakerNote" class="hub-detail"></small>
 </section><div id="taskToast" class="task-toast hidden" role="status" aria-live="polite"></div></footer>
-  <script src="/static/ui-common.js?v=432"></script>
-  <script src="/static/app.js?v=432"></script>
-  <script src="/static/developer.js?v=432"></script>
+  <script src="/static/ui-common.js?v=433"></script>
+  <script src="/static/app.js?v=433"></script>
+  <script src="/static/developer.js?v=433"></script>
 </body>
 </html>

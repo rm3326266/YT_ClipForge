@@ -61,7 +61,7 @@ def hf_plan(name, token=None):
 
 def qwen_plan():
     root=Path(os.environ.get('OLLAMA_MODELS') or Path.home()/'.ollama'/'models')
-    manifest=root/'manifests'/'registry.ollama.ai'/'library'/'qwen2.5'/'3b'
+    manifest=root/'manifests'/'registry.ollama.ai'/'library'/'qwen3.5'/'4b'
     try:
         d=json.loads(manifest.read_text(encoding='utf-8'));layers=[d['config'],*d['layers']]
     except (OSError,ValueError,KeyError,TypeError):

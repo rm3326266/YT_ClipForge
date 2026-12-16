@@ -96,11 +96,11 @@ def _test_raw_ai_proposals_include_invalid_and_cached(tmp_path,monkeypatch):
         if 'Independently review' in prompt:return {'review':dict(hook=85,context=90,completeness=90,payoff=90,value=90,standalone=True,exclude=False)}
         return {'clips':[{'first_id':'SEG_0000','last_id':'SEG_0002','score':90,'title':'Story','reason':'Full reason '*30},{'first_id':'SEG_0000','last_id':'SEG_0000','score':70},{'first_id':-1,'last_id':3,'score':80}]}
     result=ai_first.analyze(rows,50,'Talk','qwen','',18,56,ask=ask,cache_dir=tmp_path)
-    assert len(result['clips'])==1 and len(result['proposals'])==3
+    assert len(result['clips'])==2 and len(result['proposals'])==3
     assert result['proposals'][0]['reason']=='Full reason '*30
-    assert result['proposals'][1]['validation']=='outside duration bounds'
+    assert 'context_expansion' in result['proposals'][1]
     assert result['proposals'][2]['validation']=='invalid IDs'
-    cached=ai_first.analyze(rows,50,'Talk','qwen','',18,56,ask=lambda *a: (_ for _ in ()).throw(AssertionError('unexpected request')),cache_dir=tmp_path)
+    cached=ai_first.analyze(rows,50,'Talk','qwen','',18,56,ask=ask,cache_dir=tmp_path)
     assert [p['validation'] for p in result['proposals']]==[p['validation'] for p in cached['proposals']]
 
 

@@ -25,9 +25,9 @@
  const repairPlans={};
  function renderModels(){
   const root=$('devModels');root.replaceChildren();
-  const names={'hinglish-apex':'Hinglish Apex','large-v3-turbo':'Large-v3 Turbo','qwen2.5:3b':'Qwen2.5 3B','community-1':'Community-1'};
-  const purposes={'hinglish-apex':'Default · Hindi / English transcription','large-v3-turbo':'Alternative transcription','qwen2.5:3b':'AI analysis · Ollama','community-1':'Speaker identification'};
-  for(const [heading,keys] of [['Required models',['hinglish-apex','qwen2.5:3b']],['Optional models',['large-v3-turbo','community-1']]]){
+  const names={'hinglish-apex':'Hinglish Apex','large-v3-turbo':'Large-v3 Turbo','qwen3.5:4b':'Qwen3.5 4B','community-1':'Community-1'};
+  const purposes={'hinglish-apex':'Default · Hindi / English transcription','large-v3-turbo':'Alternative transcription','qwen3.5:4b':'AI analysis · Ollama','community-1':'Speaker identification'};
+  for(const [heading,keys] of [['Required models',['hinglish-apex','qwen3.5:4b']],['Optional models',['large-v3-turbo','community-1']]]){
    const group=document.createElement('h4');group.className='model-group-title';group.textContent=heading;root.append(group);
    for(const key of keys){const m=inventory.find(x=>x.model===key);if(!m)continue;
     const resident=loaded.some(x=>x.model===key),row=document.createElement('div');row.className='model-row';const desc=document.createElement('div');desc.className='model-description';

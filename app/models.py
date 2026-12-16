@@ -129,6 +129,8 @@ class VideoJob(BaseModel):
     ai_model_used: Optional[str] = None
     ai_proposals: Optional[list[dict]] = None
     ai_profile: dict = Field(default_factory=dict)
+    story_coverage: list[dict] = Field(default_factory=list)
+    analysis_source_job: Optional[str] = None
     transcript_quality: dict = Field(default_factory=dict)
     visual_model: str = ""
     report_ready: bool = False

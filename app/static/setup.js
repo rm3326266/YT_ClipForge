@@ -1,5 +1,5 @@
 (()=>{
- const $=id=>document.getElementById(id), rows=[['hinglish-apex','Hinglish Apex','Full Hindi / English transcription'],['ollama','Ollama runtime','Local AI service'],['qwen2.5:3b','Qwen2.5 3B','Topic understanding and clip discovery']];
+ const $=id=>document.getElementById(id), rows=[['hinglish-apex','Hinglish Apex','Full Hindi / English transcription'],['ollama','Ollama runtime','Local AI service'],['qwen3.5:4b','Qwen3.5 4B','Topic understanding and clip discovery']];
  const labels={pending:'Waiting',checking:'Checking…',installing:'Installing…',ready:'Installed · verified',missing:'Awaiting confirmation'};
  const helper=window.cfTransfer||{known:v=>typeof v==='number',bytes:v=>typeof v==='number'?v+' B':'Unknown',duration:v=>typeof v==='number'?Math.floor(v)+'s':'Unknown',metrics:()=>[]};
  const {known,bytes,duration,metrics}=helper;

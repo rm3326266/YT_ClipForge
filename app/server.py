@@ -6,14 +6,14 @@ from fastapi import FastAPI, HTTPException, Request, UploadFile, File, Form, Que
 from fastapi.responses import HTMLResponse, FileResponse, StreamingResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from app.config import CONTENT_PROFILES, EXPORTS_DIR, DOWNLOADS_DIR, FILTER_PRESETS, get_ffmpeg_exe, has_nvidia_gpu, has_nvenc
-from app.job_manager import batch_update_status, create_analysis_job, get_job, load_all_jobs, start_render_job, update_clip, cancel_job, create_bundle, JobConflict, _JOBS_LOCK, _save_job, _editable, write_metadata, store, skip_speaker, start_speaker
+from app.job_manager import batch_update_status, create_analysis_job, get_job, load_all_jobs, start_render_job, update_clip, cancel_job, create_bundle, JobConflict, _JOBS_LOCK, _save_job, _editable, write_metadata, store, skip_speaker, start_speaker, retry_ai_analysis, refresh_diagnostic
 from app.models import AnalyzeRequest, BatchStatusRequest, ClipUpdateRequest, RenderRequest
 from app import advanced_models as am, first_launch as fl
 from app.transcriber import is_whisper_available
 from app.hardware import available_encoders
 from pydantic import BaseModel, Field
 STATIC_DIR=Path(__file__).resolve().parent/'static'
-app=FastAPI(title='YT ClipForge',version='4.3.2')
+app=FastAPI(title='YT ClipForge',version='4.3.3')
 app.mount('/static',StaticFiles(directory=str(STATIC_DIR)),name='static')
 
 @app.middleware('http')
@@ -184,6 +184,14 @@ def import_video(file:UploadFile=File(...),settings:str=Form(...)):
 
 @app.get('/api/jobs/{job_id}')
 def read_job(job_id:str):return _required(job_id).model_dump()
+@app.post('/api/jobs/{job_id}/retry-ai')
+def retry_ai(job_id:str,req:AnalyzeRequest):
+    return retry_ai_analysis(job_id,req).model_dump()
+
+@app.post('/api/jobs/{job_id}/diagnostic-report')
+def generate_diagnostic(job_id:str):
+    return refresh_diagnostic(job_id).model_dump()
+
 @app.get('/api/jobs/{job_id}/clips/{clip_id}/captions')
 def read_caption_draft(job_id:str,clip_id:str):
     from app.captions import caption_draft
@@ -294,7 +302,7 @@ def developer_settings(req:ds.DeveloperSettings):
 
 class ModelAction(BaseModel):
     action: Literal['download','refresh','repair','install','preload','unload','release','probe','repair_gpu','cuda_test','speaker_cuda_install','speaker_cuda_repair','speaker_cuda_test','verify']
-    model: Literal['large-v3-turbo','hinglish-apex','qwen2.5:3b','community-1']
+    model: Literal['large-v3-turbo','hinglish-apex','qwen3.5:4b','community-1']
     token: str = Field(default='',max_length=256,repr=False)
 
 @app.post('/api/developer/action')
@@ -311,7 +319,7 @@ def developer_cancel(): return mm.cancel()
 def developer_startup():
     ds.install_library_logs()
     load_all_jobs()
-    ds.log('System','ClipForge 4.3.2 started')
+    ds.log('System','ClipForge 4.3.3 started')
     # Preloading is deferred until the required-model check completes.
 
 

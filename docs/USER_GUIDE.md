@@ -1,3 +1,14 @@
+# 4.3.3 — Qwen3.5 and analysis recovery
+
+1. Back up your existing folder. Close ClipForge, replace the application source, and preserve `.venv`, `data`, `exports`, and your local model caches. Launch with `launch.bat`.
+2. Setup now requires `qwen3.5:4b` alongside Hinglish Apex and Ollama. If the Qwen model is missing, confirm the download. Existing Qwen2.5 files are retained. If Ollama reports an unsupported model, update Ollama and retry. The new model may be partly CPU-offloaded on a 4 GB GPU; check the reported allocation rather than assuming full GPU inference.
+3. Open a prior completed or failed project with a saved full transcript and its source file. Click **Retry AI analysis (reuse transcript)** to create a new project. This reuses the current transcript and does not run speech recovery again; use a new library analysis if you want fresh ASR recovery. Your old project and exports are preserved.
+4. Review the semantic chapters and candidates. The **Needs review** filter contains low-confidence or incomplete candidates; review the source before accepting. Recognized ads and filler are excluded, but misclassification is possible. Zero meaningful clips remains a valid result for unsuitable material.
+5. Click **Download diagnostic report (.txt)** in the analysis toolbar even if no candidates were produced. For older projects the button generates a report from saved data. The report is a snapshot, not a new transcription. Rendering provides the separate post-render details in the latest report.
+6. If Turbo recovery fails, the diagnostics now include a sanitized reason and the target/context timestamps. Check Developer model status and the live logs. No fallback model is downloaded without consent.
+
+The guide below records historical releases and their older model/setup requirements.
+
 # 4.3.2 — Story-first analysis
 
 1. Back up the existing folder, close ClipForge and replace source files, preserving `.venv`, `data`, `exports` and model caches. Launch using `launch.bat`. No new mandatory model or Python package is required.

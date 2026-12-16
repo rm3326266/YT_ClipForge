@@ -280,7 +280,7 @@ def transcribe_clip_range(
     global _CUDA_WORKS, _CUDA_REASON
     check_cancel()
     stat=media_path.stat()
-    key=hashlib.sha256(json.dumps(['asr-v425' if not recovery else 'asr-recovery-v432',fast,str(media_path.resolve()),stat.st_size,stat.st_mtime_ns,model_size,round(start,3),round(end,3)]).encode()).hexdigest()
+    key=hashlib.sha256(json.dumps(['asr-v425' if not recovery else 'asr-recovery-v433',fast,str(media_path.resolve()),stat.st_size,stat.st_mtime_ns,model_size,round(start,3),round(end,3)]).encode()).hexdigest()
     cache=DATA_DIR/'transcripts'/f'{key}.json'
     try:
         data=json.loads(cache.read_text(encoding='utf-8'))
@@ -322,11 +322,16 @@ def transcribe_clip_range(
         except Exception as e:
             check_cancel()
             if device != 'cuda': raise
-            _CUDA_WORKS=False; _CUDA_REASON=str(e)[:240]
+            _CUDA_REASON=str(e)[:240]
             log('CUDA','Inference failed: '+_CUDA_REASON,'WARNING')
             release_models(); del model
             if settings().device=='cuda': raise
-            model, device = load_model()
+            previous_cuda=_CUDA_WORKS
+            # Missing native runtime libraries indicate a global failure; OOM/model errors do not.
+            runtime_failure=any(x in _CUDA_REASON.lower() for x in ("dll", "cudnn", "cublas", "driver version"))
+            _CUDA_WORKS=False
+            try:model, device = load_model()
+            finally:_CUDA_WORKS=False if runtime_failure else previous_cuda
             seg_list = infer(model,device)
 
     check_cancel()

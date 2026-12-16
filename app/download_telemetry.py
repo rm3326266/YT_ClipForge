@@ -46,7 +46,7 @@ def hf_estimate(repo,local_dir=None,token=None):
 def qwen_estimate():
     # Registry manifest describes payload layers, not network overhead. Local
     # server may use a different model directory; do not assume partial bytes.
-    url='https://registry.ollama.ai/v2/library/qwen2.5/manifests/3b'
+    url='https://registry.ollama.ai/v2/library/qwen3.5/manifests/4b'
     req=urllib.request.Request(url,headers={'Accept':'application/vnd.docker.distribution.manifest.v2+json'})
     with urllib.request.urlopen(req,timeout=8) as r:d=json.loads(r.read(2_000_000))
     layers=[d['config'],*d['layers']]; sizes={x['digest']:int(x['size']) for x in layers}

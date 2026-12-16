@@ -49,8 +49,8 @@ class StoryTests(unittest.TestCase):
             if 'Independently review' in prompt:return review()
             return {'clips':[{'first_id':35,'last_id':50,'score':99,'title':'Confused time'},proposal(0,0)]}
         r=self.run_ai(caps,ask)
-        self.assertEqual(len(r['clips']),2);self.assertEqual([p['validation'] for p in r['proposals'][:2]],['invalid IDs','outside duration bounds'])
-        self.assertTrue(all(p['origin']=='recovery' and p['recovery_of'] for p in r['proposals'][2:]))
+        self.assertEqual(len(r['clips']),2);self.assertEqual([p['validation'] for p in r['proposals'][:2]],['invalid IDs','valid before merge/ranking'])
+        self.assertIn('context_expansion',r['proposals'][1]);self.assertTrue(all(p['origin']=='recovery' and p['recovery_of'] for p in r['proposals'][2:]))
 
     def test_reliability_cap_and_quality_rejection(self):
         caps=rows();caps[0]['text']='echo '*30;caps[1]['text']='echo '*30
@@ -92,7 +92,7 @@ class RecoveryTests(unittest.TestCase):
         caps=rows(3);caps[1]['text']='echo '*40
         self.assertEqual(len(tq.assess(caps)),1)
         def decode(path,a,b,model,**kw):
-            self.assertEqual((a,b),(5,10));self.assertTrue(kw['recovery']);return '',[WordTiming(word=w,start=a+i*.5,end=a+(i+1)*.5) for i,w in enumerate('A clear complete recovered sentence with useful context.'.split())]
+            self.assertEqual((a,b),(2.5,12.5));self.assertTrue(kw['recovery']);return '',[WordTiming(word=w,start=5+i*.5,end=5+(i+1)*.5) for i,w in enumerate('A clear complete recovered sentence with useful context.'.split())]
         with patch.object(tq.tr,'cached_model_path',side_effect=RuntimeError):
             fixed,report=tq.recover(Path('unused'),caps,15,'hinglish-apex',decode=decode)
         self.assertEqual(fixed[0],caps[0]);self.assertEqual(fixed[-1],caps[-1]);self.assertEqual(report['attempts'][0]['result'],'recovered');self.assertFalse(report['remaining'])
@@ -110,7 +110,7 @@ class RecoveryTests(unittest.TestCase):
         def decode(path,a,b,model,**kw):calls.append((a,b));return '',[]
         with patch.object(tq.tr,'cached_model_path',side_effect=RuntimeError):
             _,report=tq.recover(Path('unused'),caps,15,'hinglish-apex',gap_probe=lambda *a:False,decode=decode);self.assertFalse(calls);self.assertFalse(report['remaining'])
-            _,report=tq.recover(Path('unused'),caps,15,'hinglish-apex',gap_probe=lambda *a:True,decode=decode);self.assertEqual(calls,[(5,10)]);self.assertIn('unrecovered speech gap',report['remaining'][0]['flags'])
+            _,report=tq.recover(Path('unused'),caps,15,'hinglish-apex',gap_probe=lambda *a:True,decode=decode);self.assertEqual(calls,[(2.5,12.5)]);self.assertIn('unrecovered speech gap',report['remaining'][0]['flags'])
         with self.assertRaises(KeyboardInterrupt):tq.recover(Path('unused'),caps,15,'hinglish-apex',check=lambda:(_ for _ in ()).throw(KeyboardInterrupt()))
 
 
