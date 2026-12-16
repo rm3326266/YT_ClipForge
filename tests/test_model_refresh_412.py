@@ -43,7 +43,7 @@ except ImportError:
 class ModelRefreshUI(unittest.TestCase):
     def test_source_selection_and_completed_speaker_cleanup(self):
         static=Path(__file__).resolve().parents[1]/'app'/'static'
-        html=(static/'index.html').read_text().replace('<script src="/static/app.js?v=427"></script>','').replace('<script src="/static/developer.js?v=427"></script>','').replace('<link rel="stylesheet" href="/static/styles.css?v=427" />','')
+        html=(static/'index.html').read_text().replace('<script src="/static/app.js?v=432"></script>','').replace('<script src="/static/developer.js?v=432"></script>','').replace('<link rel="stylesheet" href="/static/styles.css?v=432" />','')
         with sync_playwright() as pw:
             browser=pw.chromium.launch(headless=True,executable_path=shutil.which('chromium') or None,args=['--no-sandbox']);p=browser.new_page(viewport={'width':1380,'height':880});p.set_default_timeout(5000);errors=[];p.on('pageerror',lambda e:errors.append(str(e)));p.set_content(html);p.add_style_tag(content=(static/'styles.css').read_text())
             p.evaluate('''()=>{window.task={status:'idle',stage:'Ready'};window.cfg={model:'hinglish-apex',device:'auto',encoder:'cpu',cpu_threads:4,ram_gib:0,preload_on_start:false,release_after_job:true};window.fetch=async(path)=>({ok:true,json:async()=>path==='/api/system'?{encoders:{libx264:{ok:true,speed:4}},presets:[],content_profiles:{}}:path.startsWith('/api/developer')?{settings:window.cfg,task:window.task,loaded:[],cores:8}:[]});}''')

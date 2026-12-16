@@ -1,5 +1,21 @@
 # Changelog
 
+## 4.3.2 — Story-first AI pipeline
+
+- Add local ASR quality checks, speech-gap verification and selective alternate decoding with installed Turbo fallback.
+- Reconcile natural topic/story boundaries before discovery; preserve coverage and separate recognized sponsor blocks.
+- Use tagged segment identifiers, repair invalid and duration-rejected proposals, and refine missing-context boundaries.
+- Add separate weighted quality review, reliability caps, near-identical-range deduplication and adjustable clip durations.
+- Add opt-in local vision frame review with cache, model capability checks and unload; no implicit downloads.
+- Extend diagnostic TXT and candidate review UI; update stages and version. Retain existing source, project, caption, model, and render workflows.
+
+## 4.2.8 — Post-render diagnostic report
+
+- Automatically save a UTF-8 diagnostic TXT beside exports and expose a download control after render completion, including partial/cancelled batches.
+- Record the complete stored transcript, final rendered source excerpts, actual FFmpeg boundaries, subtitle events, raw AI proposals and pre-edit candidate snapshots.
+- Include model identity, topics, candidate decisions, filenames, statuses and sanitized warnings; keep the report separate from the video ZIP.
+- Maintain backward compatibility and isolate report failures from successful MP4 exports. No new dependencies or discovery algorithm changes.
+
 ## 4.2.7 — Model management
 
 - Require Apex, Ollama and Qwen at startup; default to Apex. Make Turbo and Community-1 optional; retire standard Large-v3 without deleting caches.

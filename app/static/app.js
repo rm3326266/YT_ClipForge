@@ -180,9 +180,9 @@ function sourceControls(){
   document.getElementById("backReview").classList.toggle("hidden",!modern);
   document.querySelector(".batch-toolbar").classList.toggle("hidden",exporting);
   document.getElementById("processingHeading").textContent=job?.message||"Preparing your source";
-  document.getElementById("processingDetail").textContent=modern?"Full transcription → classify → map topics → discover stories → rank":"Preparing and analyzing video";
-  const stepNames=["Prepare source","Transcribe audio","Identify video type","Map topics","Discover clips","Merge & rank"];
-  const stageIndex=job?.progress>=98?5:job?.progress>=88?4:job?.progress>=80?3:job?.progress>=76?2:job?.progress>=52?1:0;
+  document.getElementById("processingDetail").textContent=modern?"Transcribe → recover ASR → understand stories → refine → review → rank":"Preparing and analyzing video";
+  const stepNames=["Prepare source","Transcribe audio","Recover transcript","Map stories","Discover & refine","Review quality","Merge & rank"];
+  const stageIndex=job?.progress>=98?6:job?.progress>=94?5:job?.progress>=88?4:job?.progress>=79?3:job?.progress>=76?2:job?.progress>=52?1:0;
   const steps=document.getElementById("processingSteps");steps.replaceChildren();if(modern)for(const [i,name] of stepNames.entries()){const span=document.createElement("span");span.className=i===stageIndex?"current-step":i<stageIndex?"complete-step":"";span.textContent=(i<stageIndex?"✓ ":i===stageIndex?"● ":"○ ")+name;steps.append(span);}
 
   document.getElementById("finalizeClips").disabled=running||!clips.some(c=>c.status==="accepted");
@@ -208,7 +208,12 @@ function sourceControls(){
   els.renderBtn.disabled=busy||speakerActive||!clips.some(c=>c.status==="accepted");
   const exported=clips.some(c=>c.render_status==="done"&&c.export_url);
   document.getElementById("bundleBtn").disabled=busy||!exported;
-  els.openExportsBtn.disabled=busy||!exported;
+  els.openExportsBtn.disabled=busy||(!exported&&!job?.report_ready);
+  const reportBtn=document.getElementById("reportBtn"), reportNote=document.getElementById("reportNote");
+  reportBtn.classList.toggle("hidden",running||!job?.report_ready);
+  reportBtn.disabled=running||!job?.report_ready;
+  reportNote.classList.toggle("hidden",running||!(job?.report_ready||job?.report_error));
+  reportNote.textContent=job?.report_error|| (job?.report_ready?"Latest render batch snapshot · saved with exports.":"");
   for(const el of [els.selectVisibleBtn,els.acceptSelectedBtn,els.ignoreSelectedBtn,els.acceptTopBtn])el.disabled=busy||!hasClips;
   els.acceptSelectedBtn.disabled=els.ignoreSelectedBtn.disabled=busy||(modern&&speakerActive)||!state.selectedIds.size;
   els.acceptTopBtn.disabled=busy||(modern&&speakerActive)||!clips.some(c=>c.score>=80&&c.status!=="accepted");
@@ -292,7 +297,7 @@ function getVisibleClips(job) {
 }
 
 function renderJob(job, polling = false) {
-  if(state.currentJob?.job_id!==job?.job_id){state.exportStage=job?.pipeline==="ai_first"&&["done","partial","rendering"].includes(job.status)?job.job_id:null;state.filter="all";}
+  if(state.currentJob?.job_id!==job?.job_id){state.exportStage=job?.pipeline==="ai_first"&&(["done","partial","rendering"].includes(job.status)||job.report_ready||job.report_error)?job.job_id:null;state.filter="all";}
   state.currentJob = job;
   if(job){const card=state.hubProjects.find(p=>p.job_id===job.job_id);if(card){Object.assign(card,{status:job.status,progress:job.progress,message:job.message,clip_count:job.clips?.length||0,accepted_count:job.clips?.filter(c=>c.status==="accepted").length||0,exported_count:job.clips?.filter(c=>c.render_status==="done").length||0});if(document.getElementById("projectHub").open)renderHub();}}
   updateBanner(job);
@@ -381,6 +386,7 @@ function buildClipCard(job, clip) {
         ${clip.signals.map((s) => `<span class="signal-pill">${escapeHtml(s)}</span>`).join("")}
       </div>
 
+      ${clip.quality_review?`<details class="panel-sub"><summary>AI quality review · original selection</summary><div>${escapeHtml(clip.quality_review.status||"")} · ${escapeHtml(clip.quality_review.topic||"")}</div><div>${["hook","context","completeness","payoff","value","reliability"].filter(k=>Number.isFinite(clip.quality_review[k])).map(k=>`${k}: ${clip.quality_review[k]}/100`).join(" · ")}</div><div>${escapeHtml(clip.quality_review.reason||"")}</div>${clip.quality_review.visual_notes?`<div>Sampled frames: ${escapeHtml(clip.quality_review.visual_notes)}</div>`:""}</details>`:""}
       <div class="trim-row">
         <div class="trim-box">
           <label>Start (s)</label>
@@ -687,7 +693,7 @@ els.openExportsBtn.onclick = async () => {
   await api(`/api/jobs/${state.currentJob.job_id}/open-exports`, { method: "POST" });
 };
 
-function analysisOptions(){return {pipeline:"ai_first",authorized:document.getElementById("rights").checked,content_type:"auto",source_resolution:Number(document.getElementById("sourceResolution").value),analysis_mode:document.getElementById("analysisMode").value,use_whisper:true,whisper_model:document.getElementById("whisperModel").value,use_semantic:document.getElementById("semantic").checked,ai_discovery:document.getElementById("aiDiscovery").checked,speaker_diarization:document.getElementById("speakerDiarization").checked,num_speakers:document.getElementById("speakerCount").value?Number(document.getElementById("speakerCount").value):null,analysis_prompt:document.getElementById("customPromptEnabled").checked?document.getElementById("analysisPrompt").value.trim():""};}
+function analysisOptions(){return {pipeline:"ai_first",min_duration:Number(document.getElementById("minClipDuration").value)||8,max_duration:Number(document.getElementById("maxClipDuration").value)||120,visual_model:document.getElementById("visionModel").value.trim(),authorized:document.getElementById("rights").checked,content_type:"auto",source_resolution:Number(document.getElementById("sourceResolution").value),analysis_mode:document.getElementById("analysisMode").value,use_whisper:true,whisper_model:document.getElementById("whisperModel").value,use_semantic:document.getElementById("semantic").checked,ai_discovery:document.getElementById("aiDiscovery").checked,speaker_diarization:document.getElementById("speakerDiarization").checked,num_speakers:document.getElementById("speakerCount").value?Number(document.getElementById("speakerCount").value):null,analysis_prompt:document.getElementById("customPromptEnabled").checked?document.getElementById("analysisPrompt").value.trim():""};}
 function chooseFile(){
   if(locked()||speakerBusy())return;
   if(!document.getElementById("rights").checked)return alert("Confirm source rights first.");
@@ -740,6 +746,7 @@ document.getElementById("cancelBtn").onclick=async()=>{
   catch(e){put("statusMsg",e.message);}
   finally{state.cancelling=false;sourceControls();if(isBusy()||speakerBusy())startPolling(jid);}
 };
+document.getElementById("reportBtn").onclick=()=>{if(state.currentJob?.report_ready&&!locked()&&!speakerBusy())window.location.href=`/api/jobs/${state.currentJob.job_id}/diagnostic-report`;};
 document.getElementById("bundleBtn").onclick=()=>{if(state.currentJob&&!locked())window.location.href=`/api/jobs/${state.currentJob.job_id}/bundle`;};
 window.addEventListener("unhandledrejection",e=>{e.preventDefault();alert(e.reason?.message||String(e.reason));});
 const busyStatuses=["queued","downloading","analyzing","rendering","cancelling"];

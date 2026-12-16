@@ -18,6 +18,7 @@ class WordTiming(BaseModel):
     word: str
     start: float = Field(ge=0, allow_inf_nan=False)
     end: float = Field(ge=0, allow_inf_nan=False)
+    probability: Optional[float] = Field(default=None, ge=0, le=1, allow_inf_nan=False)
 
 class ClipCandidate(BaseModel):
     id: str
@@ -41,6 +42,10 @@ class ClipCandidate(BaseModel):
     preview_url: Optional[str] = None
     export_path: Optional[str] = None
     export_url: Optional[str] = None
+    # Immutable discovery snapshot and successful encoder inputs (optional for old projects).
+    quality_review: Optional[dict] = None
+    discovery_snapshot: Optional[dict] = None
+    render_details: Optional[dict] = None
     render_status: str = 'idle'
     render_error: Optional[str] = None
     render_progress: int = 0
@@ -66,11 +71,15 @@ class AnalyzeRequest(BaseModel):
     use_semantic: bool = True
     ai_discovery: bool = False
     analysis_prompt: str = Field(default="", max_length=1000)
+    visual_model: str = Field(default="", max_length=100)
     speaker_diarization: bool = False
     num_speakers: Optional[int] = Field(default=None,ge=1,le=20)
     authorized: bool = False
     @model_validator(mode='after')
     def durations(self):
+        if self.pipeline == 'ai_first':
+            if 'min_duration' not in self.model_fields_set: self.min_duration=8
+            if 'max_duration' not in self.model_fields_set: self.max_duration=120
         if self.max_duration < self.min_duration:
             raise ValueError('Maximum duration must be at least minimum duration')
         if self.pipeline == 'ai_first':
@@ -117,6 +126,13 @@ class VideoJob(BaseModel):
     topics: list[dict] = Field(default_factory=list)
     ai_category: str = ""
     ai_failed_batches: int = 0
+    ai_model_used: Optional[str] = None
+    ai_proposals: Optional[list[dict]] = None
+    ai_profile: dict = Field(default_factory=dict)
+    transcript_quality: dict = Field(default_factory=dict)
+    visual_model: str = ""
+    report_ready: bool = False
+    report_error: Optional[str] = None
     job_id: str
     url: str
     video_id: str

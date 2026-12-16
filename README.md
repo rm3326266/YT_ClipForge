@@ -4,7 +4,7 @@
 
 ClipForge analyzes long-form videos, ranks promising moments, lets you approve clips in batches, and renders captioned vertical MP4s. Built with Python, FastAPI, vanilla JavaScript, Faster-Whisper, OpenCV and FFmpeg.
 
-**Version:** 4.2.7 · Windows-first · Local desktop application
+**Version:** 4.3.2 · Windows-first · Local desktop application
 
 ## Features
 
@@ -16,7 +16,25 @@ ClipForge analyzes long-form videos, ranks promising moments, lets you approve c
 - CUDA Whisper inference where available; verified NVIDIA NVENC, Intel Quick Sync and CPU encoder selection with fallback.
 - Persistent bottom progress dock, stage-specific throughput and ETA where measurable, cancellation and automatic control locking. Video players are preserved across active render polls.
 
-## New in v4.2.7 — Model manager simplification
+## New in v4.3.2 — Story-first intelligence
+
+- **ASR reliability:** inspect full saved transcription for repetitive tokens/phrases, sparse text, invalid word timings and low confidence when available. Use speech detection for gaps of at least 4 seconds. Retry flagged regions with an independent decoding context; if the retry is not better, try already-installed Turbo where available. Preserve failed regions and flag them; do not automatically download models. Existing first-pass ASR cache is reused; recovered slices have their own cache. Flagged text is not proof of hallucination; legitimate repetition and silence are possible.
+- **Story map:** classify genre, presentation format, tone and narrative style; build bounded chronological local topic maps and reconcile adjacent summaries before discovering clips within semantic stories. For very long stories, retain overlapping bounded windows. Ads/intros/outros recognized by the map are skipped. Unmapped ranges remain eligible for analysis.
+- **Candidate repair:** segment references use `SEG_0000` strings rather than numeric timestamps. Re-query invalid references and too-short/long proposals, permitting extension or semantic splitting; no fabricated timestamps. AI-first default range is 8–120 seconds, configurable in Studio → Advanced options (up to 180 seconds).
+- **Independent quality review:** separate model call grades hook, context, completeness, payoff and value; transcript reliability is computed locally. The weighted rubric and caps are experimental, not calibrated probabilities. Low-quality candidates can be rejected; unavailable reviews remain low-confidence. A missing-context suggestion can be validated and re-reviewed once. Near-identical ranges are deduplicated while distinct nested clips are retained. No fixed total clip quota.
+- **Optional local vision:** in Studio → Advanced options enter the exact tag of an already-installed Ollama vision-capable local model; leave blank to disable. It samples three source frames per provisional candidate, caches visible observations and releases the vision model before text review. It cannot discover visual-only clips outside the transcript proposals or replace ASR. Cloud tags and models without vision capability are skipped; no automatic pulls. A separate vision model may be too large for your GPU.
+- **Diagnostics:** post-render TXT includes flagged/recovered/unverified ranges, profile, raw tagged references, repair outcomes, independent review scores, visual notes, and final candidate data. Review details are visible on clip cards. Old projects stay unchanged; use Recent/Library source reuse to run the new pipeline on the same video.
+- No new mandatory dependencies, model requirements, database schema or export workflow changes. Keep `.venv`, `data`, `exports` and local model caches. Reanalysis takes longer than 4.2.8 because it includes recovery and additional model calls. Actual ASR/LLM/vision accuracy is not yet benchmarked on the source video. See `TEST_RESULTS.txt` for exact checks and limitations.
+
+## Historical: v4.2.8 — Post-render diagnostic report
+
+- Automatically write `exports/<project-id>/clipforge_diagnostic_report.txt` at the end of each render batch, including partial, failed or cancelled batches.
+- Studio → Finalize accepted clips → **Download Diagnostic Report (.txt)** after rendering, or use **Open Exports Folder** to locate the file directly. The report is a snapshot of the latest attempt and includes all currently available completed exports. The next render replaces it. It is deliberately separate from the Shorts ZIP because it includes the original full transcript.
+- Capture the complete saved source transcript, timestamped rendered excerpts, exact FFmpeg seek/duration arguments (including edge-silence trimming), final ASS subtitle events, model identity, topic map, raw AI proposals, original and edited candidate ranges, statuses, scores, and errors. New analysis captures pre-edit data; old projects report unavailable historical fields rather than guessing. Boundary text is approximate when word timings are unavailable. No extra ASR/AI inference or package installation is needed.
+- Report generation errors do not invalidate successful video exports. Known credential patterns and environment secrets are redacted; review the report before uploading because spoken or free-text data can still contain sensitive information.
+- Keep `.venv`, `data`, `exports` and model caches; no SQLite schema migration or discovery/scoring changes.
+
+## Historical: v4.2.7 — Model manager simplification
 
 - First launch now requires Hinglish Apex, Ollama and Qwen2.5 3B only. Checks skip already installed components; each missing download still requires confirmation.
 - Apex is the default model. Large-v3 Turbo and Community-1 are optional Developer downloads. Standard Large-v3 is retired; its cached weights are left untouched. Saved legacy Large-v3 preferences migrate to Apex; explicit Turbo preferences remain usable when Turbo is installed.
@@ -190,7 +208,7 @@ setup.bat                 Windows dependency setup
 launch.bat                Windows launcher
 publish.py                Optional authorized YouTube publishing CLI
 requirements*.txt         Core and optional dependencies
-TEST_RESULTS.txt          Recorded verification from release 4.2.7
+TEST_RESULTS.txt          Recorded verification from release 4.3.2
 CHANGELOG.md              Version history
 ```
 

@@ -2,6 +2,7 @@ import json, tempfile, threading, unittest, wave
 from pathlib import Path
 from unittest.mock import patch, Mock
 from app import ai_first, job_manager as jm, diarization as dia
+from app.story_intelligence import sid, ref
 from app.models import AnalyzeRequest, VideoJob, ClipCandidate, ClipStatus
 from app.dev_settings import DeveloperSettings
 
@@ -34,10 +35,14 @@ class AIFirstTests(unittest.TestCase):
     def test_no_fixed_candidate_limit_and_cached_batches(self):
         caps=transcript(90); calls=[]
         def ask(model,prompt,check,report):
-            calls.append(prompt); rows=json.loads(prompt.rsplit('\n',1)[-1]); ids=[r['id'] for r in rows]
+            calls.append(prompt); rows=json.loads(prompt.rsplit('\n',1)[-1])
             if 'Classify the video' in prompt: return {'category':'Talk'}
-            if 'Identify topic changes' in prompt: return {'topics':[{'first_id':ids[0],'last_id':ids[-1],'title':'Talk'}]}
-            return {'clips':[{'first_id':i,'last_id':i+1,'score':90,'title':f'Story {i}'} for i in ids[:-1] if i%2==0]+[{'first_id':-1,'last_id':999,'score':99}]}
+            if 'Reconcile adjacent' in prompt:return {'topics':[{'first_id':rows[0]['first_id'],'last_id':rows[-1]['last_id'],'title':'Talk'}]}
+            ids=[r['id'] for r in rows]
+            if 'Identify natural topic' in prompt:return {'topics':[{'first_id':ids[0],'last_id':ids[-1],'title':'Talk'}]}
+            if 'Independently review' in prompt:return {'review':dict(hook=85,context=90,completeness=90,payoff=90,value=90,standalone=True,exclude=False)}
+            if 'Repair these rejected' in prompt:return {'clips':[]}
+            return {'clips':[{'first_id':i,'last_id':sid(ref(i)+1),'score':90,'title':f'Story {i}'} for i in ids[:-1] if ref(i)%2==0]+[{'first_id':-1,'last_id':999,'score':99}]}
         with tempfile.TemporaryDirectory() as d,patch.object(ai_first,'device_info',return_value='RTX'):
             r=ai_first.analyze(caps,900,'Talk','qwen','',18,56,ask=ask,cache_dir=d)
             self.assertGreater(len(r['clips']),25);self.assertTrue(all(c.end<=900 for c in r['clips']));self.assertEqual(r['failed_batches'],0);self.assertEqual(len(r['topics']),1)
@@ -46,11 +51,14 @@ class AIFirstTests(unittest.TestCase):
     def test_failed_batches_keep_successful_candidates(self):
         caps=transcript(90); warns=[]
         def ask(model,prompt,check,report):
-            rows=json.loads(prompt.rsplit('\n',1)[-1]); a,b=rows[0]['id'],rows[-1]['id']
+            rows=json.loads(prompt.rsplit('\n',1)[-1])
             if 'Classify the video' in prompt:return {'category':'Talk'}
-            if 'Identify topic changes' in prompt:return {'topics':[{'first_id':a,'last_id':b,'title':'Talk'}]}
-            if a==0:raise TimeoutError()
-            return {'clips':[{'first_id':a,'last_id':a+2,'score':80}]}
+            if 'Reconcile adjacent' in prompt:return {'topics':[{'first_id':rows[0]['first_id'],'last_id':rows[-1]['last_id'],'title':'Talk'}]}
+            a,b=rows[0]['id'],rows[-1]['id']
+            if 'Identify natural topic' in prompt:return {'topics':[{'first_id':a,'last_id':b,'title':'Talk'}]}
+            if 'Independently review' in prompt:return {'review':dict(hook=85,context=90,completeness=90,payoff=90,value=90,standalone=True,exclude=False)}
+            if ref(a)==0:raise TimeoutError()
+            return {'clips':[{'first_id':a,'last_id':sid(min(ref(a)+2,ref(b))),'score':80}]}
         with tempfile.TemporaryDirectory() as d,patch.object(ai_first,'device_info',return_value='RTX'):
             r=ai_first.analyze(caps,900,'Talk','qwen','',18,56,ask=ask,cache_dir=d,warn=warns.append)
             self.assertGreater(r['failed_batches'],0);self.assertTrue(r['clips']);self.assertTrue(any('retrying' in w for w in warns))
@@ -81,7 +89,7 @@ class AIFirstUI(unittest.TestCase):
     def test_stage_based_workspace(self):
         import shutil
         static=Path(__file__).resolve().parents[1]/'app'/'static'
-        html=(static/'index.html').read_text().replace('<script src="/static/app.js?v=427"></script>','').replace('<script src="/static/developer.js?v=427"></script>','').replace('<link rel="stylesheet" href="/static/styles.css?v=427" />','')
+        html=(static/'index.html').read_text().replace('<script src="/static/app.js?v=432"></script>','').replace('<script src="/static/developer.js?v=432"></script>','').replace('<link rel="stylesheet" href="/static/styles.css?v=432" />','')
         with sync_playwright() as pw:
             browser=pw.chromium.launch(headless=True,executable_path=shutil.which('chromium') or None,args=['--no-sandbox']);page=browser.new_page(viewport={'width':1380,'height':880});page.set_default_timeout(5000);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
             page.set_content(html);page.add_style_tag(content=(static/'styles.css').read_text())

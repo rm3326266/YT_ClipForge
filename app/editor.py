@@ -220,6 +220,12 @@ def render_short_clip(
             if actual_start != clip.start and crop_expr:
                 filter_complex = _build_filter_complex(src_w,src_h,resolved_layout,face_x_norm,settings.filter_preset,ass_path,None,settings.subtle_zoom,settings.resolution,settings.performance)
         render_duration=actual_end-actual_start
+        caption_events=[]
+        if ass_path:
+            for line in ass_path.read_text(encoding='utf-8').splitlines():
+                if line.startswith('Dialogue: '):
+                    fields=line.split(',',9)
+                    caption_events.append({'start':fields[1],'end':fields[2],'ass_text':fields[9]})
         partial=out_path.with_suffix('.partial.mp4')
         def _run_encode(encoder):
             stage_cb('Encoding',encoder=encoder,speed=0.,eta=None)
@@ -278,6 +284,12 @@ def render_short_clip(
             if res.returncode != 0:
                 raise RuntimeError(f"ffmpeg render failed: {res.stderr.strip()}")
             os.replace(partial,out_path)
+            # These are the exact source seek and duration arguments sent to FFmpeg.
+            clip.render_details={'start':float(f'{actual_start:.3f}'),
+                                 'duration':float(f'{render_duration:.3f}'),
+                                 'caption_mode':('manual' if clip.caption_overrides is not None else 'automatic') if settings.burn_captions else 'disabled',
+                                 'caption_style':settings.caption_style,
+                                 'caption_events':caption_events}
             progress_cb(100)
         finally:
             partial.unlink(missing_ok=True)

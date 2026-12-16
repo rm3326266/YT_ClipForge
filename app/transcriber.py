@@ -274,13 +274,13 @@ def transcribe_clip_range(
     start: float,
     end: float,
     model_size: str = "hinglish-apex",
-    *, fast: bool = False, progress=lambda done,total,device: None, check_cancel=lambda: None,
+    *, fast: bool = False, recovery: bool = False, progress=lambda done,total,device: None, check_cancel=lambda: None,
 ) -> tuple[str, list[WordTiming]]:
     """Transcribe [start, end] from media_path with word-level timestamps."""
     global _CUDA_WORKS, _CUDA_REASON
     check_cancel()
     stat=media_path.stat()
-    key=hashlib.sha256(json.dumps(['asr-v425',fast,str(media_path.resolve()),stat.st_size,stat.st_mtime_ns,model_size,round(start,3),round(end,3)]).encode()).hexdigest()
+    key=hashlib.sha256(json.dumps(['asr-v425' if not recovery else 'asr-recovery-v432',fast,str(media_path.resolve()),stat.st_size,stat.st_mtime_ns,model_size,round(start,3),round(end,3)]).encode()).hexdigest()
     cache=DATA_DIR/'transcripts'/f'{key}.json'
     try:
         data=json.loads(cache.read_text(encoding='utf-8'))
@@ -307,7 +307,8 @@ def transcribe_clip_range(
             # The upstream Apex fine-tune uses the English decoder tag for Roman Hinglish, not translation.
             if model_size == 'hinglish-apex': kwargs.update(language='en', task='transcribe', temperature=0.0)
             if use_vad: kwargs['vad_parameters']={'min_silence_duration_ms': 400}
-            if fast: kwargs['condition_on_previous_text']=False
+            if fast or recovery: kwargs['condition_on_previous_text']=False
+            if recovery: kwargs.update(beam_size=5, temperature=(0.0,0.2,0.4), compression_ratio_threshold=2.0, log_prob_threshold=-0.8)
             segments, _ = model.transcribe(str(wav_path), **kwargs)
             out=[]
             for seg in segments:
@@ -344,6 +345,7 @@ def transcribe_clip_range(
                     word=token,
                     start=round(start + float(w.start), 3),
                     end=round(start + float(w.end), 3),
+                    probability=getattr(w, "probability", None),
                 )
             )
 

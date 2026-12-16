@@ -13,7 +13,7 @@ from app.transcriber import is_whisper_available
 from app.hardware import available_encoders
 from pydantic import BaseModel, Field
 STATIC_DIR=Path(__file__).resolve().parent/'static'
-app=FastAPI(title='YT ClipForge',version='4.2.7')
+app=FastAPI(title='YT ClipForge',version='4.3.2')
 app.mount('/static',StaticFiles(directory=str(STATIC_DIR)),name='static')
 
 @app.middleware('http')
@@ -233,6 +233,15 @@ def download(job_id:str,clip_id:str):
     j,c=_clip(job_id,clip_id)
     if c.render_status!='done' or not c.export_path or not Path(c.export_path).is_file():raise HTTPException(404,'Render not available')
     return FileResponse(c.export_path,filename=Path(c.export_path).name,media_type='video/mp4')
+@app.get('/api/jobs/{job_id}/diagnostic-report')
+def diagnostic_report(job_id:str):
+    from app.diagnostic_report import REPORT_NAME
+    with _JOBS_LOCK:
+        job=_required(job_id); _editable(job)
+        path=EXPORTS_DIR/job_id/REPORT_NAME
+        if not job.report_ready or not path.is_file(): raise HTTPException(404,'Diagnostic report not available')
+        return FileResponse(path,filename=REPORT_NAME,media_type='text/plain; charset=utf-8')
+
 @app.get('/api/jobs/{job_id}/bundle')
 def bundle(job_id:str):
     _required(job_id);path=create_bundle(job_id)
@@ -302,7 +311,7 @@ def developer_cancel(): return mm.cancel()
 def developer_startup():
     ds.install_library_logs()
     load_all_jobs()
-    ds.log('System','ClipForge 4.2.7 started')
+    ds.log('System','ClipForge 4.3.2 started')
     # Preloading is deferred until the required-model check completes.
 
 

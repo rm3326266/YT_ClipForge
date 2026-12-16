@@ -1,3 +1,23 @@
+# 4.3.2 — Story-first analysis
+
+1. Back up the existing folder, close ClipForge and replace source files, preserving `.venv`, `data`, `exports` and model caches. Launch using `launch.bat`. No new mandatory model or Python package is required.
+2. Reuse the original video from the library or import it again. Old projects are not silently analyzed. Select Hinglish Apex (default); optional Turbo may be downloaded through Developer if desired. Recovery tries installed Turbo only after the primary retry fails. The old full-transcript slice caches remain usable.
+3. Studio → Advanced options has minimum/maximum clip duration controls (8–120 seconds by default). The algorithm is designed to produce zero or multiple worthwhile candidates per semantic story rather than a fixed quota. It may still miss or reject stories. Long content may require bounded windows and multiple calls.
+4. Optional visual review: enter the exact installed local Ollama vision model tag in Advanced options. Leave blank for normal transcript-only analysis. No download occurs; vision capability is verified. Three sample frames per provisional candidate provide limited context, not continuous video comprehension. No guarantee of discovering visual-only jokes.
+5. Review clip cards, including the expandable AI quality review. Scores are estimates on original AI-selected ranges, not on later manual edits. Low confidence can indicate an unrecovered transcript or unavailable evaluator. Trim, accept/ignore and edit captions as usual.
+6. Finalize and render, then download the diagnostic TXT. It includes ASR flags, retry outcomes, topic map, rejected/repair proposals, review scores and exported clips. Compare with v4.2.8 using the same video, keeping source rights and private transcript content in mind.
+
+Recovery adds processing time. Transcription coverage marks attempted processing, not verified word accuracy; flags and model scores are not guarantees. The optional vision path is an integration for an existing local model, not a bundled or automatically downloaded model. Live inference and Windows GPU performance must be verified locally.
+
+# 4.2.8 — Post-render diagnostics
+
+1. Import or reuse a source, analyze it, accept the clips you want, and adjust their boundaries or captions as needed.
+2. Finalize and render. At the end of the batch the TXT report is written to `exports/<project-id>/clipforge_diagnostic_report.txt`.
+3. Select **Download Diagnostic Report (.txt)** in the export workspace, or use **Open Exports Folder** and open the TXT there. The report is separate from the Shorts ZIP. Reopening a project retains access to its saved report; a new render replaces the snapshot.
+4. Review the text before sharing. It includes the full saved transcript, AI proposals and candidate decisions, source-time excerpts, actual FFmpeg input ranges, clip-relative burned caption events, and failures/warnings. It is not a second transcription pass. Known credentials are redacted, but arbitrary sensitive speech cannot be recognized reliably.
+
+For older projects, the original AI ranges, raw proposals and model identity may not have been saved. Those fields are marked unavailable. Reuse the source for new analysis to capture them without downloading the video again. Legacy exports without renderer metadata use the selected range as an explicitly labeled approximation. If transcript word timings are missing, overlapping boundary segments are labeled. No additional models or dependency installation are required.
+
 # 4.2.7 — Model management
 
 Close ClipForge and replace the source files, retaining `.venv`, `data`, `exports`, Hugging Face and Ollama caches. Launch normally. Required setup checks Apex, Ollama, Qwen, then opens Studio. It skips installed components. Standard Large-v3 is no longer selectable; old cached weights are not deleted. Apex is the default. Turbo and Community-1 can be downloaded from Developer if desired. You can render without speaker identification. The shared Python speaker dependencies remain managed by setup.bat; no model-manager dependency installation is needed.

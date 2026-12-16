@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>YT ClipForge 4.2.7 — Viral Shorts Studio</title>
-  <link rel="stylesheet" href="/static/styles.css?v=427" />
+  <title>YT ClipForge 4.3.2 — Viral Shorts Studio</title>
+  <link rel="stylesheet" href="/static/styles.css?v=432" />
 </head>
 <body>
   <nav class="studio-nav" aria-label="Workspace navigation"><div><button id="studioTab" class="btn ghost sm nav-active">Studio</button><button id="developerTab" class="btn ghost sm">Developer</button></div><span id="resourceSummary" class="hidden">Local processing</span><button id="logsToggle" class="btn ghost sm" aria-expanded="false">Live logs ▴</button></nav>
@@ -13,7 +13,7 @@
       <div class="logo">CF</div>
       <div>
         <h1>YT ClipForge</h1>
-        <p class="subtitle">SHORTS STUDIO <span class="version">4.2.7</span></p>
+        <p class="subtitle">SHORTS STUDIO <span class="version">4.3.2</span></p>
       </div>
     </div>
 
@@ -48,7 +48,7 @@
       <button id="analyzeBtn" class="btn primary">Start AI analysis</button><button id="importBtn" class="btn ghost">Import video</button><input type="file" id="localFile" accept="video/*,.mkv" hidden />
     </div>
 
-<div class="source-settings"><label>Source quality <select id="sourceResolution"><option value="480">480p</option><option value="720" selected>720p</option><option value="1080">1080p</option></select></label><label>Faster-Whisper model <select id="whisperModel"><option value="hinglish-apex" selected>Hinglish Apex — Hindi + English (Roman)</option><option value="large-v3-turbo">Large-v3 Turbo — Faster</option></select></label><span class="badge muted">Analysis: entire video</span><label><input id="rights" type="checkbox" /> I own or have permission to edit this source</label><div class="hidden"><select id="analysisMode"><option value="full" selected>Full</option></select><input id="semantic" type="checkbox" checked /><input id="aiDiscovery" type="checkbox" checked /><input id="speakerDiarization" type="checkbox" /><input id="speakerCount" type="number" /></div></div><section id="dropZone" class="drop-zone" tabindex="0" role="button" aria-label="Choose or drop a local video">Drop an authorized video here or <strong>choose a file</strong> · MP4, MOV, MKV, WebM, AVI, M4V · up to 8 GiB</section><details id="advancedImport"><summary>Advanced options</summary><div class="source-settings"><label><input id="customPromptEnabled" type="checkbox" /> Custom AI prompt</label><label class="prompt-field hidden" id="customPromptField">AI prompt <input id="analysisPrompt" type="text" maxlength="1000" placeholder="Find insightful or funny moments…" /></label><button id="resetPrompt" class="btn ghost sm hidden" type="button">Reset to default</button><span id="aiConfigHint" class="hub-detail"></span></div></details></section>
+<div class="source-settings"><label>Source quality <select id="sourceResolution"><option value="480">480p</option><option value="720" selected>720p</option><option value="1080">1080p</option></select></label><label>Faster-Whisper model <select id="whisperModel"><option value="hinglish-apex" selected>Hinglish Apex — Hindi + English (Roman)</option><option value="large-v3-turbo">Large-v3 Turbo — Faster</option></select></label><span class="badge muted">Analysis: entire video</span><label><input id="rights" type="checkbox" /> I own or have permission to edit this source</label><div class="hidden"><select id="analysisMode"><option value="full" selected>Full</option></select><input id="semantic" type="checkbox" checked /><input id="aiDiscovery" type="checkbox" checked /><input id="speakerDiarization" type="checkbox" /><input id="speakerCount" type="number" /></div></div><section id="dropZone" class="drop-zone" tabindex="0" role="button" aria-label="Choose or drop a local video">Drop an authorized video here or <strong>choose a file</strong> · MP4, MOV, MKV, WebM, AVI, M4V · up to 8 GiB</section><details id="advancedImport"><summary>Advanced options</summary><div class="source-settings"><label><input id="customPromptEnabled" type="checkbox" /> Custom AI prompt</label><label class="prompt-field hidden" id="customPromptField">AI prompt <input id="analysisPrompt" type="text" maxlength="1000" placeholder="Find insightful or funny moments…" /></label><button id="resetPrompt" class="btn ghost sm hidden" type="button">Reset to default</button><label>Minimum clip seconds <input id="minClipDuration" type="number" min="8" max="60" value="8" /></label><label>Maximum clip seconds <input id="maxClipDuration" type="number" min="8" max="180" value="120" /></label><label>Optional installed Ollama vision model <input id="visionModel" type="text" maxlength="100" placeholder="Exact local model tag (blank = off)" /></label><span class="hub-detail">Vision samples candidate frames locally; no model is downloaded automatically.</span><span id="aiConfigHint" class="hub-detail"></span></div></details></section>
       <details id="projectHub" class="panel project-hub">
         <summary>Projects &amp; Video Library <span id="hubCount" class="badge muted">Loading…</span></summary>
         <div class="hub-toolbar">
@@ -155,6 +155,7 @@
           <button id="renderBtn" class="btn primary full" disabled>
             Render Accepted Shorts (0)
           </button>
+          <button id="reportBtn" class="btn ghost full hidden" disabled>Download Diagnostic Report (.txt)</button><p id="reportNote" class="panel-sub hidden" role="status"></p>
           <button id="bundleBtn" class="btn ghost full" disabled>Download Shorts ZIP</button><button id="openExportsBtn" class="btn ghost full" disabled>
             Open Exports Folder
           </button>
@@ -239,8 +240,8 @@
   <div class="hub-toolbar"><strong id="speakerStage">Speaker analysis</strong><span id="speakerPercent"></span><progress id="speakerProgress" max="100" style="flex:1"></progress></div>
   <div class="hub-toolbar hub-detail"><span>Device: <b id="speakerDevice">—</b></span><span>Processed: <b id="speakerProcessed">—</b></span><span>Speed: <b id="speakerSpeed">—</b></span><span>Stage elapsed: <b id="speakerElapsed">—</b></span><span>Total runtime: <b id="speakerTotal">—</b></span><span>Stage ETA: <b id="speakerEta">—</b></span></div><small id="speakerNote" class="hub-detail"></small>
 </section><div id="taskToast" class="task-toast hidden" role="status" aria-live="polite"></div></footer>
-  <script src="/static/ui-common.js?v=427"></script>
-  <script src="/static/app.js?v=427"></script>
-  <script src="/static/developer.js?v=427"></script>
+  <script src="/static/ui-common.js?v=432"></script>
+  <script src="/static/app.js?v=432"></script>
+  <script src="/static/developer.js?v=432"></script>
 </body>
 </html>

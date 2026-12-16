@@ -11,7 +11,7 @@ from app.scorer import generate_candidate_clips
 class ReliabilityTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory(); self.root=Path(self.tmp.name)
-        self.patches=[patch.object(jm,'JOBS_DIR',self.root/'jobs'),patch.object(jm,'EXPORTS_DIR',self.root/'exports'),patch.object(jm,'_JOBS',{}),patch.object(jm,'_CANCEL',{}),patch('app.editor.EXPORTS_DIR',self.root/'exports'),patch('app.server.DOWNLOADS_DIR',self.root/'downloads')]
+        self.patches=[patch.object(jm,'JOBS_DIR',self.root/'jobs'),patch.object(jm,'EXPORTS_DIR',self.root/'exports'),patch.object(jm,'_JOBS',{}),patch.object(jm,'_CANCEL',{}),patch('app.editor.EXPORTS_DIR',self.root/'exports'),patch('app.server.DOWNLOADS_DIR',self.root/'downloads'),patch('app.server.EXPORTS_DIR',self.root/'exports')]
         for p in self.patches:p.start()
         jm.JOBS_DIR.mkdir();self.client=TestClient(app)
     def tearDown(self):
@@ -41,6 +41,8 @@ class ReliabilityTests(unittest.TestCase):
         src=self.root/'source.mp4'
         subprocess.run([get_ffmpeg_exe(),'-hide_banner','-loglevel','error','-y','-f','lavfi','-i','testsrc2=size=320x180:rate=24:duration=8','-f','lavfi','-i','sine=frequency=440:duration=8','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac',str(src)],check=True,timeout=60)
         j=self.make_job(src)
+        j.full_transcript_ready=True; j.use_whisper=True; j.transcript_ranges=[(0,8)]; jm._save_job(j)
+        jm.store().save_transcript(j.job_id,[{'start':i*2,'end':i*2+1,'text':f'Original speech {i} नमस्ते'} for i in range(4)])
         req=RenderRequest(settings=RenderSettings(layout='smart_crop',filter_preset='none',burn_captions=False,show_hook_banner=False,normalize_audio=False,use_nvenc=False,fps=24,subtle_zoom=True))
         jm.start_render_job(j.job_id,req)
         with self.assertRaises(jm.JobConflict):jm.start_render_job(j.job_id,req)
@@ -54,6 +56,16 @@ class ReliabilityTests(unittest.TestCase):
             self.assertEqual((info['streams'][0]['width'],info['streams'][0]['height']),(1080,1920))
         result=self.client.get(f'/api/jobs/{j.job_id}/exports/clip_01',headers={'Range':'bytes=-16'});self.assertEqual(result.status_code,206);self.assertEqual(len(result.content),16)
         result=self.client.get(f'/api/jobs/{j.job_id}/exports/clip_01',headers={'Range':'bytes=bad'});self.assertEqual(result.status_code,416)
+        self.assertTrue(j.report_ready,j.report_error)
+        report=self.client.get(f'/api/jobs/{j.job_id}/diagnostic-report')
+        self.assertEqual(report.status_code,200); self.assertIn('attachment',report.headers['content-disposition'])
+        self.assertIn('Completed exports available: 4',report.text)
+        for c in j.clips:
+            self.assertIn(Path(c.export_path).name,report.text)
+            self.assertEqual(c.render_details['caption_mode'],'disabled')
+        for i in range(4):self.assertIn(f'Original speech {i} नमस्ते',report.text)
+        jm._JOBS.clear(); self.assertTrue(jm.get_job(j.job_id).report_ready)
+        self.assertEqual(self.client.get(f'/api/jobs/{j.job_id}/diagnostic-report').content,report.content)
         bundle=jm.create_bundle(j.job_id)
         import zipfile
         with zipfile.ZipFile(bundle) as z:self.assertEqual(len(z.namelist()),5)

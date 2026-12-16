@@ -15,7 +15,8 @@ from app.database import Store
 from app.intelligence import discover, merge_candidates, segments_for, clip_from_range
 from app.diarization import diarize, speaker_for
 from app import diarization as dia
-from app import ai_first
+from app import ai_first, transcript_quality, visual_review
+from app.diagnostic_report import REPORT_NAME, build_report, snapshot_candidate
 
 _JOBS_LOCK = threading.RLock()
 _JOBS: dict[str, VideoJob] = {}
@@ -151,33 +152,42 @@ def _run_analysis_worker(jid,req,local_path=None,local_title=None):
         if req.pipeline=='ai_first':
             model=am.ollama_model()
             if not model: raise ValueError('Configure and download an Ollama model in Developer before AI-first analysis.')
+            _update_job(jid,ai_model_used=model)
             if not is_whisper_available(): raise ValueError('Install the speech recognition model in Developer first.')
             dia.release(); am.release_ollama()
             label='Transcribing full source'
             analysis(label,0,duration,'Preparing speech recognition',52,76)
             captions=transcribe_ranges(path,[(0.,duration)],req.whisper_model,fast=False,check_cancel=lambda:_check_cancel(jid),progress=lambda d,t,dev:analysis(label,d,t,dev,52,76) if dev.startswith(('NVIDIA CUDA','CPU INT8','Cache')) else analysis(dev,device='Speech recognition setup',low=52,high=52))
             _check_cancel(jid); store().save_transcript(jid,captions)
-            _update_job(jid,full_transcript_ready=True,transcript_ranges=[(0.,duration)],progress=76)
+            _update_job(jid,full_transcript_ready=True,transcript_ranges=[(0.,duration)],progress=76,visual_model=req.visual_model.strip())
+            analysis('Checking transcript quality',device='CPU · ASR validation',low=76,high=76)
+            captions,quality=transcript_quality.recover(path,captions,duration,req.whisper_model,check=lambda:_check_cancel(jid),progress=lambda d,t,dev:analysis('Recovering transcript',d,t,dev,76,79),warn=lambda msg:_warning(jid,msg))
+            _check_cancel(jid);store().save_transcript(jid,captions)
+            _update_job(jid,transcript_quality=quality,progress=79)
             release_models()
-            ranges={'Identifying video type':(76,80),'Mapping topics':(80,88),'Discovering stories and clips':(88,98),'Merging and ranking':(98,99)}
+            ranges={'Identifying video type':(79,81),'Mapping topics':(81,85),'Reconciling story map':(85,88),'Discovering stories and clips':(88,92),'Recovering candidates':(92,94),'Reviewing visual context':(94,95),'Evaluating clips':(95,98),'Merging and ranking':(98,99)}
             def ai_progress(stage,done,total,device,metrics):
                 analysis(stage,done,total,device,*ranges[stage])
                 with _JOBS_LOCK:
                     job=_JOBS[jid]; job.analysis.update(unit='batches',**metrics); _save_job(job)
-            result=ai_first.analyze(captions,duration,info['title'],model,req.analysis_prompt,req.min_duration,req.max_duration,check=lambda:_check_cancel(jid),progress=ai_progress,warn=lambda msg:_warning(jid,msg))
+            visual=(lambda ranges:visual_review.review_candidates(path,model,req.visual_model.strip(),ranges,check=lambda:_check_cancel(jid),progress=ai_progress,warn=lambda msg:_warning(jid,msg))) if req.visual_model.strip() else None
+            result=ai_first.analyze(captions,duration,info['title'],model,req.analysis_prompt,req.min_duration,req.max_duration,check=lambda:_check_cancel(jid),progress=ai_progress,warn=lambda msg:_warning(jid,msg),visual=visual,quality=quality)
             clips=result['clips']
-            for rank,c in enumerate(clips,1): c.index=rank; c.preview_url=f'/api/jobs/{jid}/video#t={c.start},{c.end}'
+            for rank,c in enumerate(clips,1):
+                c.index=rank; c.preview_url=f'/api/jobs/{jid}/video#t={c.start},{c.end}'
+                c.discovery_snapshot=snapshot_candidate(c)
             _check_cancel(jid)
             if developer_settings().release_after_job: model_manager.release_all()
             with _JOBS_LOCK:
                 _check_cancel(jid)
-                _update_job(jid,clips=clips,topics=result['topics'],ai_category=result['category'],ai_failed_batches=result['failed_batches'],status='ready' if clips or not result['failed_batches'] else 'error',progress=100,analysis={**_JOBS[jid].analysis,'stage':'Analysis complete','percent':100,'finished_at':time.time(),'eta_seconds':None},message=f'Found {len(clips)} AI candidates across {len(result["topics"])} topics. Review before rendering.'+(' Some AI batches failed; reuse the source to retry cached analysis.' if result['failed_batches'] else ''))
+                _update_job(jid,clips=clips,ai_proposals=result.get('proposals'),ai_profile=result.get('profile',{}),topics=result['topics'],ai_category=result['category'],ai_failed_batches=result['failed_batches'],status='ready' if clips or not result['failed_batches'] else 'error',progress=100,analysis={**_JOBS[jid].analysis,'stage':'Analysis complete','percent':100,'finished_at':time.time(),'eta_seconds':None},message=f'Found {len(clips)} AI candidates across {len(result["topics"])} topics. Review before rendering.'+(' Some AI batches failed; reuse the source to retry cached analysis.' if result['failed_batches'] else ''))
             _SPEAKER_CANCEL.pop(jid,None)
             return
         analysis('Scanning audio energy',0,duration,'CPU · FFmpeg',52,56)
         energy=compute_audio_energy_curve(path,duration,progress=lambda d,t:analysis('Scanning audio energy',d,t,'CPU · FFmpeg',52,56),check_cancel=lambda:_check_cancel(jid))
         _check_cancel(jid); captions=info['captions']; profile=infer_profile(info['title'],captions) if req.content_type=='auto' else req.content_type
         model=am.ollama_model() if (req.use_semantic or req.ai_discovery) else ''
+        _update_job(jid,ai_model_used=model or None)
         if req.ai_discovery and not model: _warning(jid,'AI discovery requires a configured local Ollama model; using heuristic candidates.')
         shortlist=None; ranges=[]
         if req.use_whisper:
@@ -251,6 +261,7 @@ def _run_analysis_worker(jid,req,local_path=None,local_title=None):
                 job.num_speakers=req.num_speakers
             # Keep reservation until all GPU models have been released.
             if developer_settings().release_after_job and not run_speaker: model_manager.release_all()
+            for c in clips: c.discovery_snapshot=snapshot_candidate(c)
             _update_job(jid,clips=clips,status='ready',progress=100,analysis={**job.analysis,'stage':'Analysis complete','device':job.asr_device or 'CPU · scoring','eta_seconds':None,'percent':100,'finished_at':time.time()},message=f'Found {len(clips)} candidates. Review before rendering.')
         if run_speaker:
             try: _run_speaker_worker(jid)
@@ -385,7 +396,7 @@ def update_clip(job_id,clip_id,patch: ClipUpdateRequest):
             v=getattr(patch,k)
             if v is not None: setattr(clip,k,v)
         if changed or overrides_changed or patch.hook_text is not None or patch.title_idea is not None:
-            clip.render_status='idle'; clip.export_url=None; clip.export_path=None; clip.render_progress=0
+            clip.render_status='idle'; clip.export_url=None; clip.export_path=None; clip.render_progress=0; clip.render_details=None
         _save_job(job); return clip
 
 def batch_update_status(job_id,clip_ids,status):
@@ -411,10 +422,10 @@ def start_render_job(job_id,req: RenderRequest):
         for c in job.clips:
             if c.id in targets:
                 if not 0<=c.start<c.end<=job.duration or not 1<=c.duration<=180: raise ValueError('Invalid clip timestamps')
-                c.render_status='queued'; c.render_error=None; c.render_progress=0; c.export_url=None; c.export_path=None; c.render_stage='Queued'; c.encoder_used=''; c.encode_speed=0; c.eta_seconds=None; c.stage_times={}
+                c.render_status='queued'; c.render_error=None; c.render_progress=0; c.export_url=None; c.export_path=None; c.render_stage='Queued'; c.encoder_used=''; c.encode_speed=0; c.eta_seconds=None; c.stage_times={}; c.render_details=None
         log("Render",f"Starting batch of {len(ids)} clips")
         _CANCEL[job_id]=threading.Event()
-        job.status='rendering'; job.progress=0; job.error=None; job.message=f'Rendering {len(ids)} clips...'; _save_job(job)
+        job.status='rendering'; job.progress=0; job.error=None; job.report_ready=False; job.report_error=None; job.message=f'Rendering {len(ids)} clips...'; _save_job(job)
         threading.Thread(target=_run_render_worker,args=(job_id,ids,req.settings),daemon=True).start()
         return job
 
@@ -471,14 +482,28 @@ def _run_render_worker(jid,ids,settings:RenderSettings):
                 with _JOBS_LOCK: c.render_status='error'; c.render_error=str(e); _save_job(job)
         write_metadata(job)
         if developer_settings().release_after_job: model_manager.release_all()
-        _update_job(jid,status='done' if success==total else 'partial' if success else 'error',progress=100,message=f'Finished {success}/{total} Shorts.',error='All renders failed; see individual errors.' if not success else None)
+        status='done' if success==total else 'partial' if success else 'error'
+        report_fields=_write_diagnostic_report(job,ids,status)
+        _update_job(jid,status=status,progress=100,message=f'Finished {success}/{total} Shorts.',error='All renders failed; see individual errors.' if not success else None,**report_fields)
     except Exception as e:
         cancelled=_CANCEL[jid].is_set() or isinstance(e,RenderCancelled)
         with _JOBS_LOCK:
             for c in job.clips:
                 if c.render_status in ('queued','rendering'): c.render_status='cancelled' if cancelled else 'error'; c.render_error=str(e)
         if developer_settings().release_after_job: model_manager.release_all()
-        _update_job(jid,status='cancelled' if cancelled else 'error',message=str(e),error=None if cancelled else str(e))
+        status='cancelled' if cancelled else 'error'
+        report_fields=_write_diagnostic_report(job,ids,status,str(e))
+        _update_job(jid,status=status,message=str(e),error=None if cancelled else str(e),**report_fields)
+
+def _write_diagnostic_report(job,ids,status,batch_error=None):
+    # Diagnostics are best effort; a disk/report error must never invalidate an MP4.
+    try:
+        text=build_report(job,store().transcript(job.job_id),ids,status,batch_error)
+        atomic_write(EXPORTS_DIR/job.job_id/REPORT_NAME,text)
+        return {'report_ready':True,'report_error':None}
+    except Exception:
+        log('Render','Diagnostic report could not be saved','WARNING')
+        return {'report_ready':False,'report_error':'Diagnostic report could not be saved. Check export folder permissions and available disk space.'}
 
 def write_metadata(job):
     meta=[dict(clip_id=c.id,file=Path(c.export_path).name,title=c.title_idea,description=c.transcript_preview+'\n\n#shorts',duration=c.duration,score=c.score,published_id=c.published_id,metrics=c.metrics) for c in job.clips if c.render_status=='done' and c.export_path]
