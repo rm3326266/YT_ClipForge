@@ -12,6 +12,7 @@ from app.transcriber import is_whisper_available, transcribe_clip_range, transcr
 from app.dev_settings import settings as developer_settings, log
 from app import model_manager, advanced_models as am
 from app.database import Store
+from app.source_cache import youtube_id
 from app.intelligence import discover, merge_candidates, segments_for, clip_from_range
 from app.diarization import diarize, speaker_for
 from app import diarization as dia
@@ -28,6 +29,8 @@ _BUSY={'queued','downloading','analyzing','rendering','cancelling'}
 class JobConflict(ValueError): pass
 
 def ensure_idle():
+    from app.dependency_manager import restart_required
+    if restart_required(): raise JobConflict("Dependency changes require a ClipForge restart before starting another task.")
     load_all_jobs()
     if model_manager.busy() or any(j.status in _BUSY or j.speaker.get("status") in _SPEAKER_BUSY for j in _JOBS.values()): raise JobConflict("Another job or developer task is active.")
 
@@ -94,14 +97,17 @@ def _warning(job_id,msg):
     with _JOBS_LOCK:
         if str(msg)[:500] not in _JOBS[job_id].warnings: _JOBS[job_id].warnings.append(str(msg)[:500]); _save_job(_JOBS[job_id])
 
-def create_analysis_job(req: AnalyzeRequest, local_path=None, local_title=None):
+def create_analysis_job(req: AnalyzeRequest, local_path=None, local_title=None, source_info=None):
     if not req.authorized: raise ValueError('Confirm you own the video or have permission to edit it.')
     jid=uuid.uuid4().hex[:12]
     job=VideoJob(pipeline=req.pipeline,job_id=jid,url=req.url,video_id='',title=local_title or 'Fetching video...',content_type=req.content_type,status='analyzing' if local_path else 'downloading',progress=3,message='Preparing source...',use_whisper=req.use_whisper,whisper_model=req.whisper_model,authorized=req.authorized,analysis_mode=req.analysis_mode,ai_discovery=req.ai_discovery,analysis_prompt=req.analysis_prompt,speaker_diarization=req.speaker_diarization,num_speakers=req.num_speakers,speaker={"status":"pending","stage":"Waiting for clip discovery"} if req.speaker_diarization else {},source_resolution=None if local_path else req.source_resolution,transfer={"phase":"local" if local_path else "preparing"})
+    job.fresh_transcription=req.fresh_transcription
+    if source_info: job.analysis_source_job=source_info.get('source_job')
     with _JOBS_LOCK:
         ensure_idle(); _JOBS[jid]=job; _CANCEL[jid]=threading.Event(); _SPEAKER_CANCEL[jid]=threading.Event(); _save_job(job)
         log("Job",f"Started analysis {jid}")
-    threading.Thread(target=_run_analysis_worker,args=(jid,req,local_path,local_title),daemon=True).start()
+    args=(jid,req,local_path,local_title)
+    threading.Thread(target=_run_analysis_worker,args=args+(source_info,) if source_info else args,daemon=True).start()
     return job
 
 def merge_ranges(ranges):
@@ -188,7 +194,36 @@ def refresh_diagnostic(jid):
         return _update_job(jid,**_write_diagnostic_report(job,[],'analysis-only',job.error))
 
 
-def _run_analysis_worker(jid,req,local_path=None,local_title=None):
+def source_metadata(row,key=None):
+    return dict(video_id=key or row.get('video_id') or Path(row['path']).stem,title=row['title'],channel=row['channel'],duration=row['duration'],thumbnail=row['thumbnail'],video_path=Path(row['path']),heatmap=[],captions=[])
+
+
+def fresh_analysis(jid,req):
+    with _JOBS_LOCK:
+        source=get_job(jid)
+        if not source or not source.authorized or not source.video_path or not Path(source.video_path).is_file():
+            raise ValueError('An authorized, available source video is required.')
+        ensure_idle()
+        if not req.authorized: raise ValueError('Confirm source rights before reusing a video.')
+        req=req.model_copy(update={'url':source.url,'fresh_transcription':True,'pipeline':'ai_first','use_whisper':True,'ai_discovery':True,'analysis_mode':'full'})
+        info=source_metadata(dict(path=source.video_path,title=source.title,channel=source.channel,duration=source.duration,thumbnail=source.thumbnail,video_id=source.video_id))
+        info['source_job']=jid
+        return create_analysis_job(req,Path(source.video_path),source.title,info)
+
+
+def delete_project(jid):
+    with _JOBS_LOCK:
+        job=get_job(jid)
+        if not job: raise ValueError('Project not found.')
+        ensure_idle(); _editable(job)
+        # Cascades clips/transcript; source and exports are deliberately retained.
+        store().delete(jid)
+        _JOBS.pop(jid,None); _CANCEL.pop(jid,None); _SPEAKER_CANCEL.pop(jid,None)
+        log('Projects',f'Deleted project {jid}; source media and exports retained')
+        return {'job_id':jid,'deleted':True,'source_preserved':True,'exports_preserved':True}
+
+
+def _run_analysis_worker(jid,req,local_path=None,local_title=None,source_info=None):
     try:
         last_save=0.0
         def dl(pct,msg):
@@ -204,7 +239,19 @@ def _run_analysis_worker(jid,req,local_path=None,local_title=None):
                 now=time.monotonic()
                 if now-last_save>=0.8 or metrics.get('phase')!='downloading':
                     _save_job(job); last_save=now
-        info=local_video_info(local_path,local_title or local_path.name) if local_path else download_youtube_video(req.url,jid,dl,req.source_resolution,transfer,include_heatmap=False) if req.pipeline=='ai_first' else download_youtube_video(req.url,jid,dl,req.source_resolution,transfer)
+        cached=None
+        if not local_path and req.pipeline=='ai_first':
+            key=youtube_id(req.url)
+            if key: cached=store().cached_youtube(key,req.source_resolution)
+        if cached:
+            info=source_metadata(cached,key)
+            dl(48,f'Reusing cached YouTube source ({cached["resolution"]}p download setting)')
+            transfer({'phase':'local','cache_hit':True,'output_bytes':cached['size']})
+            _update_job(jid,source_resolution=cached['resolution'])
+        elif source_info:
+            info=source_info
+        else:
+            info=local_video_info(local_path,local_title or local_path.name) if local_path else download_youtube_video(req.url,jid,dl,req.source_resolution,transfer,include_heatmap=False) if req.pipeline=='ai_first' else download_youtube_video(req.url,jid,dl,req.source_resolution,transfer)
         _check_cancel(jid)
         path=Path(info['video_path']); duration=float(info['duration'])
         if not 2<=duration<=14400: raise ValueError('Source must be between 2 seconds and 4 hours.')
@@ -232,15 +279,15 @@ def _run_analysis_worker(jid,req,local_path=None,local_title=None):
             dia.release(); am.release_ollama()
             label='Transcribing full source'
             analysis(label,0,duration,'Preparing speech recognition',52,76)
-            captions=transcribe_ranges(path,[(0.,duration)],req.whisper_model,fast=False,check_cancel=lambda:_check_cancel(jid),progress=lambda d,t,dev:analysis(label,d,t,dev,52,76) if dev.startswith(('NVIDIA CUDA','CPU INT8','Cache')) else analysis(dev,device='Speech recognition setup',low=52,high=52))
+            captions=transcribe_ranges(path,[(0.,duration)],req.whisper_model,fast=False,check_cancel=lambda:_check_cancel(jid),progress=lambda d,t,dev:analysis(label,d,t,dev,52,76) if dev.startswith(('NVIDIA CUDA','CPU INT8','Cache')) else analysis(dev,device='Speech recognition setup',low=52,high=52),**({'refresh':True} if req.fresh_transcription else {}))
             _check_cancel(jid); store().save_transcript(jid,captions)
             _update_job(jid,full_transcript_ready=True,transcript_ranges=[(0.,duration)],progress=76,visual_model=req.visual_model.strip())
             analysis('Checking transcript quality',device='CPU · ASR validation',low=76,high=76)
-            captions,quality=transcript_quality.recover(path,captions,duration,req.whisper_model,check=lambda:_check_cancel(jid),progress=lambda d,t,dev:analysis('Recovering transcript',d,t,dev,76,79),warn=lambda msg:_warning(jid,msg))
+            captions,quality=transcript_quality.recover(path,captions,duration,req.whisper_model,check=lambda:_check_cancel(jid),progress=lambda d,t,dev:analysis('Recovering transcript',d,t,dev,76,79),warn=lambda msg:_warning(jid,msg),**({'refresh':True} if req.fresh_transcription else {}))
             _check_cancel(jid);store().save_transcript(jid,captions)
             _update_job(jid,transcript_quality=quality,progress=79)
             release_models()
-            _finish_ai_analysis(jid,req,captions,path,model,quality)
+            _finish_ai_analysis(jid,req,captions,path,model,quality,refresh=req.fresh_transcription)
             return
         analysis('Scanning audio energy',0,duration,'CPU · FFmpeg',52,56)
         energy=compute_audio_energy_curve(path,duration,progress=lambda d,t:analysis('Scanning audio energy',d,t,'CPU · FFmpeg',52,56),check_cancel=lambda:_check_cancel(jid))
@@ -337,6 +384,10 @@ def _run_analysis_worker(jid,req,local_path=None,local_title=None):
         if developer_settings().release_after_job: model_manager.release_all()
         if _JOBS[jid].speaker.get('status') in _SPEAKER_BUSY: _update_job(jid,speaker={'status':'skipped','stage':'Analysis did not complete'})
         _SPEAKER_CANCEL.pop(jid,None)
+        if not cancelled:
+            from app import dependency_manager as dm
+            for package,hint in dm.hints([{'message':str(e)}]).items():
+                log('Dependencies',f'{package} installed: {dm.installed(package) or "missing"}. {hint}', 'WARNING')
         if _JOBS[jid].pipeline=='ai_first' and _JOBS[jid].full_transcript_ready:
             _analysis_failure(jid,e)
         else:

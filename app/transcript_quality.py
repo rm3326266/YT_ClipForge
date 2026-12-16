@@ -39,7 +39,7 @@ def speech_in_gap(path,a,b,check):
         check(); return None
 
 
-def recover(path,captions,duration,model,*,check=lambda:None,progress=lambda *x:None,warn=lambda s:None,decode=None,gap_probe=None):
+def recover(path,captions,duration,model,*,check=lambda:None,progress=lambda *x:None,warn=lambda s:None,decode=None,gap_probe=None,refresh=False):
     decode=decode or tr.transcribe_clip_range; gap_probe=gap_probe or speech_in_gap
     rows=segments_for(captions,duration); original=assess(rows); work=[]; good=[]; gaps=[]; cursor=0.
     for r in rows:
@@ -80,7 +80,7 @@ def recover(path,captions,duration,model,*,check=lambda:None,progress=lambda *x:
         if right-left<5:left=max(0,right-5);right=min(duration,max(right,left+5))
         info={'start':a,'end':b,'decode_start':left,'decode_end':right,'model':selected,'flags':sorted({f for r in old for f in issues(r)}) if old else ['speech in transcript gap']}
         try:
-            _,words=decode(path,left,right,selected,fast=False,recovery=True,check_cancel=check,progress=lambda p,t,d:progress(done+min(b-a,(b-a)*p/max(t,.001)),total,d))
+            _,words=decode(path,left,right,selected,fast=False,recovery=True,check_cancel=check,progress=lambda p,t,d:progress(done+min(b-a,(b-a)*p/max(t,.001)),total,d),**({"refresh":True} if refresh else {}))
             words=[w for w in words if a-.05<=w.start<w.end<=b+.05]
             words=[w.model_copy(update={'start':max(a,w.start),'end':min(b,w.end)}) for w in words]
             words=[w for w in words if w.start<w.end]

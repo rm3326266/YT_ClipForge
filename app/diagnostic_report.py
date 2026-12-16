@@ -65,7 +65,7 @@ def caption_text(ass):
 
 def build_report(job, transcript, batch_ids, status, batch_error=None):
     rows=segments_for(transcript,job.duration)
-    lines=['YT ClipForge 4.3.3 — '+('ANALYSIS DIAGNOSTIC REPORT' if status.startswith('analysis-') else 'POST-RENDER DIAGNOSTIC REPORT'),
+    lines=['YT ClipForge 4.3.4 — '+('ANALYSIS DIAGNOSTIC REPORT' if status.startswith('analysis-') else 'POST-RENDER DIAGNOSTIC REPORT'),
            'Snapshot of the latest analysis or render attempt; subsequent edits are not reflected.',
            'Transcript is saved ASR output, not a new transcription of encoded audio. Times are source-relative unless specified.',
            'Do not share without reviewing transcript and personal information.', '', '1. PROJECT INFORMATION',
@@ -73,6 +73,9 @@ def build_report(job, transcript, batch_ids, status, batch_error=None):
            f'Duration: {stamp(job.duration)} ({job.duration:.3f} s)',
            f'Generated (UTC): {datetime.now(timezone.utc).isoformat(timespec="seconds")}', '',
            '2. MODEL AND PROCESSING INFORMATION', f'Pipeline: {job.pipeline}',
+           f'Fresh transcription requested: {job.fresh_transcription}',
+           f'Analysis source project: {job.analysis_source_job or "Not recorded"}',
+           f'YouTube source cache hit: {bool(job.transfer.get("cache_hit"))}',
            f'Transcription model: {job.whisper_model if job.use_whisper else "Disabled"}',
            f'Transcription device: {job.asr_device or "Not recorded"}',
            f'AI analysis model: {job.ai_model_used or "Not recorded"}',

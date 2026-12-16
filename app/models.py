@@ -65,6 +65,7 @@ class AnalyzeRequest(BaseModel):
     min_duration: float = Field(default=18, ge=8, le=60, allow_inf_nan=False)
     max_duration: float = Field(default=56, ge=8, le=180, allow_inf_nan=False)
     source_resolution: Literal[480,720,1080] = 720
+    fresh_transcription: bool = False
     analysis_mode: Literal['fast','full'] = 'fast'
     use_whisper: bool = True
     whisper_model: Literal['hinglish-apex','large-v3-turbo'] = 'hinglish-apex'
@@ -131,6 +132,7 @@ class VideoJob(BaseModel):
     ai_profile: dict = Field(default_factory=dict)
     story_coverage: list[dict] = Field(default_factory=list)
     analysis_source_job: Optional[str] = None
+    fresh_transcription: bool = False
     transcript_quality: dict = Field(default_factory=dict)
     visual_model: str = ""
     report_ready: bool = False

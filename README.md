@@ -4,7 +4,7 @@
 
 ClipForge analyzes long-form videos, ranks promising moments, lets you approve clips in batches, and renders captioned vertical MP4s. Built with Python, FastAPI, vanilla JavaScript, Faster-Whisper, OpenCV and FFmpeg.
 
-**Version:** 4.3.3 · Windows-first · Local desktop application
+**Version:** 4.3.4 · Windows-first · Local desktop application
 
 ## Features
 
@@ -16,7 +16,16 @@ ClipForge analyzes long-form videos, ranks promising moments, lets you approve c
 - CUDA Whisper inference where available; verified NVIDIA NVENC, Intel Quick Sync and CPU encoder selection with fallback.
 - Persistent bottom progress dock, stage-specific throughput and ETA where measurable, cancellation and automatic control locking. Video players are preserved across active render polls.
 
-## New in v4.3.3 — Qwen3.5 and analysis reliability
+## 4.3.4 — Shared source cache and project maintenance
+
+- Automatically look up authorized YouTube imports by their canonical 11-character video ID before any downloader request. The SQLite v2 migration indexes existing project sources; matching links share the same existing file. Prefer the highest cached download resolution setting at or below the selected cap. Missing or size/mtime-changed files are ignored. The cache does not validate the full encoded media or bypass remote access restrictions.
+- Add **Fresh transcription + AI analysis** for a saved source and a fresh-transcription checkbox for imports. Fresh mode bypasses both first-pass and recovery ASR caches plus the AI response cache. **Retry AI analysis (reuse transcript)** remains a separate action. Both create independent projects and retain original edits/exports. Library reanalysis uses fresh transcription.
+- Add **Delete project** in Projects & Video Library. Confirm before deleting the SQLite project, associated clip records, and project transcript. Busy jobs cannot be deleted. Tombstones prevent legacy JSON backups from resurrecting deleted projects. Shared source videos, exported files, ASR/model caches and legacy backups are intentionally retained; this is not secure erasure.
+- Developer → Python module versions displays installed distribution versions, requirements, optional components and error-related repair suggestions. Check online versions on demand. A relevant downloader/module error logs the installed version or missing status and offers a repair path. HTTP 403 alone does not prove a version problem; HTTP 429 must not be automatically retried.
+- Targeted package replacement requires confirmation and the app's virtual environment. Update/reinstall yt-dlp; repair supported ASR packages at the pinned/installed compatible version. No standalone uninstall, no blanket upgrade of transitive dependencies, no automatic model-weight deletion. Run pip check after replacement, show sanitized live logs, require restart. CUDA/PyTorch repair stays in the existing dedicated setup/GPU flow. Missing unpinned packages without a verified version use setup.bat. Package metadata is not proof of healthy imports. Actual transfers/repairs depend on the configured package index and local Windows environment.
+- No change to Qwen3.5 selection or story intelligence. Retain `.venv`, `data`, `exports` and model caches. Back up the database before the schema upgrade; old application versions cannot open schema v2. Existing source paths must remain accessible. `packaging>=23` is explicitly declared (normally already installed via AI dependencies).
+
+## Historical: v4.3.3 — Qwen3.5 and analysis reliability
 
 - Qwen3.5 4B (`qwen3.5:4b`) is the required local analysis model. An older Qwen2.5 tag no longer satisfies setup. Existing model files are not deleted. Update Ollama if it cannot load the new tag. Approve the missing model download in first-launch setup, or run `ollama pull qwen3.5:4b` yourself.
 - Pass actual JSON schemas to Ollama for profile, topic, proposal and review outputs. Disable thinking for Qwen3.5 structured generation; retry malformed/truncated output with lower temperature, larger output allowance and concise instructions. Do not reuse malformed, empty, out-of-range or all-zero review responses as successful cache hits.

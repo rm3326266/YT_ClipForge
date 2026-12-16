@@ -1,3 +1,14 @@
+# 4.3.4 — Source reuse and maintenance
+
+1. Back up the current app, especially `data/clipforge.sqlite3` (close the app before copying), then replace the source files in the existing installation directory. Preserve `.venv`, `data`, `exports` and model caches. The SQLite v2 migration is automatic and old versions cannot open it. Launch using `launch.bat`.
+2. Paste a previously imported authorized YouTube link (watch, short, live or youtu.be form). A valid existing cache entry is reused before yt-dlp runs. The selected quality is a cap: lower cached quality can be reused, higher cached quality will not be selected. Cache hits are recorded in logs and diagnostics. The old source file must still be at its stored path. Missing/changed files fall back to the normal import path.
+3. Open a saved project: **Fresh transcription + AI analysis** reuses the source file but recomputes primary and recovery transcription and AI discovery. Choose **Retry AI analysis (reuse transcript)** to bypass ASR entirely and recompute only AI analysis. Both create independent projects. A fresh-transcription checkbox is also available for new imports. Library video analysis explicitly uses fresh ASR.
+4. In Projects & Video Library → Projects, click **Delete project** and confirm. This removes saved project/clip/transcript records and the item from Recent Projects; it does not delete video library files, rendered MP4/TXT files, legacy backups, or reusable ASR/model caches. Finish/cancel active processing first. There is no in-app undo. Keep or remove exports separately in Windows Explorer as appropriate.
+5. Developer → **Python module versions** lists installed versions, requirements and error hints. Click **Check online versions** for the current package index's available updates, or **Refresh installed** for a local inventory. A downloader 403 may reflect a service-side refusal, not an outdated package. Use authorized cached/local media instead of repeated requests. If needed, approve **Update / reinstall** on yt-dlp; the replacement happens via pip in the current virtual environment without a separate uninstall. Other supported packages are repaired at compatible pinned or already-installed versions. Do not close the app during installation. Restart after the attempt, check the logs and rerun analysis if appropriate. Torch/NVIDIA packages use the existing dedicated GPU/setup tools, not generic upgrades.
+6. No AI discovery changes or mandatory model downloads in this release. Reuse your Qwen3.5 and Apex installations. Review the diagnostic report and local processing results before judging clip quality.
+
+---
+
 # 4.3.3 — Qwen3.5 and analysis recovery
 
 1. Back up your existing folder. Close ClipForge, replace the application source, and preserve `.venv`, `data`, `exports`, and your local model caches. Launch with `launch.bat`.

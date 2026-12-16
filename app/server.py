@@ -6,14 +6,14 @@ from fastapi import FastAPI, HTTPException, Request, UploadFile, File, Form, Que
 from fastapi.responses import HTMLResponse, FileResponse, StreamingResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from app.config import CONTENT_PROFILES, EXPORTS_DIR, DOWNLOADS_DIR, FILTER_PRESETS, get_ffmpeg_exe, has_nvidia_gpu, has_nvenc
-from app.job_manager import batch_update_status, create_analysis_job, get_job, load_all_jobs, start_render_job, update_clip, cancel_job, create_bundle, JobConflict, _JOBS_LOCK, _save_job, _editable, write_metadata, store, skip_speaker, start_speaker, retry_ai_analysis, refresh_diagnostic
+from app.job_manager import batch_update_status, create_analysis_job, get_job, load_all_jobs, start_render_job, update_clip, cancel_job, create_bundle, JobConflict, _JOBS_LOCK, _save_job, _editable, write_metadata, store, skip_speaker, start_speaker, retry_ai_analysis, refresh_diagnostic, fresh_analysis, delete_project, source_metadata
 from app.models import AnalyzeRequest, BatchStatusRequest, ClipUpdateRequest, RenderRequest
 from app import advanced_models as am, first_launch as fl
 from app.transcriber import is_whisper_available
 from app.hardware import available_encoders
 from pydantic import BaseModel, Field
 STATIC_DIR=Path(__file__).resolve().parent/'static'
-app=FastAPI(title='YT ClipForge',version='4.3.3')
+app=FastAPI(title='YT ClipForge',version='4.3.4')
 app.mount('/static',StaticFiles(directory=str(STATIC_DIR)),name='static')
 
 @app.middleware('http')
@@ -136,6 +136,11 @@ def rename_project(job_id:str, req:ProjectRename):
         store().rename(job_id,name)
         return {'job_id':job_id,'name':name}
 
+@app.delete('/api/projects/{job_id}')
+def remove_project(job_id:str):
+    _required(job_id)
+    return delete_project(job_id)
+
 @app.get('/api/library')
 def video_library():
     with _JOBS_LOCK:
@@ -151,7 +156,11 @@ def analyze_library_video(video_id:int,req:AnalyzeRequest):
             raise HTTPException(404,'Library media is missing. Import the original video again.')
         preflight_model(req)
         # Reanalysis reads the cached source without copying or downloading it.
-        req=req.model_copy(update={'url':''})
+        req=req.model_copy(update={'url':'','fresh_transcription':req.pipeline=='ai_first'})
+        if req.pipeline=='ai_first':
+            from app.source_cache import youtube_id
+            info=source_metadata(video,youtube_id(video['source_url']))
+            return create_analysis_job(req,Path(video['path']),video['title'],info).model_dump()
         return create_analysis_job(req,Path(video['path']),video['title']).model_dump()
 
 @app.post('/api/jobs/analyze')
@@ -184,6 +193,14 @@ def import_video(file:UploadFile=File(...),settings:str=Form(...)):
 
 @app.get('/api/jobs/{job_id}')
 def read_job(job_id:str):return _required(job_id).model_dump()
+@app.post('/api/jobs/{job_id}/fresh-analysis')
+def fresh_project(job_id:str,req:AnalyzeRequest):
+    _required(job_id)
+    if not req.authorized: raise ValueError("Confirm source rights before reusing a video.")
+    req=AnalyzeRequest.model_validate({**req.model_dump(),"pipeline":"ai_first","fresh_transcription":True})
+    preflight_model(req)
+    return fresh_analysis(job_id,req).model_dump()
+
 @app.post('/api/jobs/{job_id}/retry-ai')
 def retry_ai(job_id:str,req:AnalyzeRequest):
     return retry_ai_analysis(job_id,req).model_dump()
@@ -312,6 +329,24 @@ def developer_action(req:ModelAction):
     with _JOBS_LOCK:
         ensure_idle(); return mm.start(req.action,req.model,req.token)
 
+@app.get('/api/developer/dependencies')
+def dependency_inventory():
+    from app import dependency_manager as dm
+    return dict(packages=dm.inventory(),hints=dm.hints(ds.logs()),restart_required=dm.restart_required())
+
+class DependencyRequest(BaseModel):
+    action: Literal['check','repair']
+    package: str = Field(default='',max_length=80)
+    force: bool = False
+    confirmed: bool = False
+
+@app.post('/api/developer/dependencies')
+def dependency_action(req:DependencyRequest):
+    if req.action=='repair' and not req.confirmed:raise ValueError('Confirm package replacement before repair.')
+    with _JOBS_LOCK:
+        ensure_idle()
+        return mm.start_dependency(req.action,req.package,req.force)
+
 @app.post('/api/developer/cancel')
 def developer_cancel(): return mm.cancel()
 
@@ -319,7 +354,7 @@ def developer_cancel(): return mm.cancel()
 def developer_startup():
     ds.install_library_logs()
     load_all_jobs()
-    ds.log('System','ClipForge 4.3.3 started')
+    ds.log('System','ClipForge 4.3.4 started')
     # Preloading is deferred until the required-model check completes.
 
 

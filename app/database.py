@@ -8,7 +8,9 @@ import time
 from pathlib import Path
 from app.models import VideoJob
 
-SCHEMA_VERSION = 1
+from app.source_cache import youtube_id
+
+SCHEMA_VERSION = 2
 
 class Store:
     def __init__(self, jobs_dir):
@@ -47,6 +49,20 @@ class Store:
                 CREATE INDEX IF NOT EXISTS projects_updated ON projects(updated_at DESC);
                 CREATE INDEX IF NOT EXISTS projects_video ON projects(video_id);
                 PRAGMA user_version=1; COMMIT;''')
+            if version < 2:
+                db.executescript("""BEGIN IMMEDIATE;
+                CREATE TABLE IF NOT EXISTS youtube_cache (
+                    youtube_id TEXT NOT NULL, resolution INTEGER NOT NULL,
+                    video_id INTEGER NOT NULL REFERENCES videos(id),
+                    size INTEGER NOT NULL, mtime_ns INTEGER NOT NULL,
+                    PRIMARY KEY(youtube_id,resolution,video_id));
+                CREATE TABLE IF NOT EXISTS deleted_projects (id TEXT PRIMARY KEY);
+                COMMIT;""")
+                with db:
+                    for row in db.execute('SELECT video_id,payload FROM projects WHERE video_id IS NOT NULL').fetchall():
+                        try: self._index_source(db,VideoJob.model_validate_json(row['payload']),row['video_id'])
+                        except (ValueError,OSError): pass
+                    db.execute('PRAGMA user_version=2')
             with db:
                 yield db
         finally:
@@ -61,6 +77,7 @@ class Store:
                 VALUES(?,?,?,?,?,?,?) ON CONFLICT(path) DO NOTHING''',
                 (path,job.title,job.channel,job.duration,job.thumbnail,job.url,now))
             vid = db.execute('SELECT id FROM videos WHERE path=?',(path,)).fetchone()[0]
+        if vid is not None: self._index_source(db,job,vid)
         data = job.model_dump(mode='json', exclude={'clips'})
         db.execute('''INSERT INTO projects(id,video_id,status,progress,created_at,updated_at,payload)
             VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET video_id=excluded.video_id,
@@ -69,13 +86,43 @@ class Store:
         db.execute('DELETE FROM clips WHERE project_id=?',(job.job_id,))
         db.executemany('INSERT INTO clips VALUES(?,?,?,?,?,?)',[(job.job_id,c.id,i,c.status.value,c.render_status,c.model_dump_json()) for i,c in enumerate(job.clips)])
 
+    def _index_source(self,db,job,vid):
+        key=youtube_id(job.url)
+        # Index only successful, identified URL imports; never infer identity from filenames.
+        if not key or key!=job.video_id or not job.authorized or not job.source_resolution or not job.video_path or not 2<=job.duration<=14400: return
+        path=Path(job.video_path)
+        try:
+            stat=path.stat()
+            if not path.is_file() or stat.st_size<=0: return
+        except OSError: return
+        db.execute('INSERT OR IGNORE INTO youtube_cache VALUES(?,?,?,?,?)',(key,job.source_resolution,vid,stat.st_size,stat.st_mtime_ns))
+
+    def cached_youtube(self,key,resolution):
+        with self.connect() as db:
+            rows=db.execute("""SELECT v.*,c.resolution,c.size,c.mtime_ns FROM youtube_cache c
+                JOIN videos v ON v.id=c.video_id WHERE c.youtube_id=? AND c.resolution<=?
+                ORDER BY c.resolution DESC,v.created_at DESC""",(key,resolution)).fetchall()
+            for row in rows:
+                path=Path(row['path'])
+                try:
+                    stat=path.stat()
+                    if path.is_file() and stat.st_size==row['size'] and stat.st_mtime_ns==row['mtime_ns']:
+                        return dict(row)
+                except OSError: pass
+        return None
+
+    def delete(self,jid):
+        with self.connect() as db:
+            db.execute('INSERT OR IGNORE INTO deleted_projects VALUES(?)',(jid,))
+            db.execute('DELETE FROM projects WHERE id=?',(jid,))
+
     def save(self, job):
         with self.connect() as db: self._write(db,job)
 
     def migrate(self):
         """Import each legacy job once; keep original files untouched for recovery."""
         with self.connect() as db:
-            existing = {r[0] for r in db.execute('SELECT id FROM projects')}
+            existing = {r[0] for r in db.execute('SELECT id FROM projects UNION SELECT id FROM deleted_projects')}
             for path in self.legacy.glob('*.json'):
                 if path.stem in existing: continue
                 db.execute("SAVEPOINT legacy_job")

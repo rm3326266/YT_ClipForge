@@ -274,7 +274,7 @@ def transcribe_clip_range(
     start: float,
     end: float,
     model_size: str = "hinglish-apex",
-    *, fast: bool = False, recovery: bool = False, progress=lambda done,total,device: None, check_cancel=lambda: None,
+    *, fast: bool = False, recovery: bool = False, refresh: bool = False, progress=lambda done,total,device: None, check_cancel=lambda: None,
 ) -> tuple[str, list[WordTiming]]:
     """Transcribe [start, end] from media_path with word-level timestamps."""
     global _CUDA_WORKS, _CUDA_REASON
@@ -283,6 +283,7 @@ def transcribe_clip_range(
     key=hashlib.sha256(json.dumps(['asr-v425' if not recovery else 'asr-recovery-v433',fast,str(media_path.resolve()),stat.st_size,stat.st_mtime_ns,model_size,round(start,3),round(end,3)]).encode()).hexdigest()
     cache=DATA_DIR/'transcripts'/f'{key}.json'
     try:
+        if refresh: raise FileNotFoundError('Fresh transcription requested')
         data=json.loads(cache.read_text(encoding='utf-8'))
         progress(end-start,end-start,'Cache')
         return data['text'],[WordTiming.model_validate(w) for w in data['words']]
@@ -379,7 +380,7 @@ def words_to_segments(words):
     flush(); return result
 
 
-def transcribe_ranges(media_path, ranges, model_size, *, fast=False, check_cancel=lambda:None, progress=lambda done,total,device:None):
+def transcribe_ranges(media_path, ranges, model_size, *, fast=False, refresh=False, check_cancel=lambda:None, progress=lambda done,total,device:None):
     """Process bounded ranges with aggregate media-time progress; each slice is cached."""
     total=sum(b-a for a,b in ranges); done=0.; result=[]
     budget=settings().ram_gib
@@ -390,7 +391,7 @@ def transcribe_ranges(media_path, ranges, model_size, *, fast=False, check_cance
         while start<b-1e-6:
             check_cancel(); end=min(b,start+chunk)
             _,words=transcribe_clip_range(media_path,start,end,model_size,fast=fast,check_cancel=check_cancel,
-                progress=lambda p,t,d:progress(done+p,total,d))
+                progress=lambda p,t,d:progress(done+p,total,d), **({"refresh":True} if refresh else {}))
             result.extend(words_to_segments(words)); done+=end-start; start=end
     return result
 

@@ -279,3 +279,24 @@ def cancel():
         if busy() and _TASK.get('can_cancel') and _TASK.get('action') in ('download','refresh','repair','setup'): _CANCEL.set(); update(stage='Cancelling download')
         else: raise ValueError('Only model downloads can be interrupted safely; native model loading must finish')
     return task()
+
+
+def start_dependency(action,name='',force=False):
+    from app import dependency_manager as dm
+    if action not in ('check','repair'):raise ValueError('Invalid dependency operation')
+    if action=='repair':dm.repair_command(name,force)
+    def worker():
+        try:
+            if action=='check':dm.check_updates()
+            else:
+                release_all();dm.repair(name,force,_run_gpu_command)
+            update(status='done',stage='Dependency check complete' if action=='check' else 'Dependency repair complete. Restart ClipForge.',percent=100)
+        except Exception as exc:
+            # pip output is available in sanitized live logs; avoid copying URLs from exceptions.
+            detail='Dependency operation failed. See Live logs; restart if repair was attempted.'
+            log('Dependencies',type(exc).__name__+': '+detail,'ERROR');update(status='error',stage=detail,error=detail)
+    with _LOCK:
+        if busy():raise ValueError('Developer task is already running')
+        update(status='running',stage='Checking online package versions' if action=='check' else f'Repairing {name}',model=name,error='',started_at=time.time(),percent=None,action='dependency_'+action,transfer={},repair_plan=None,can_cancel=False)
+        threading.Thread(target=worker,daemon=True).start()
+        return task()

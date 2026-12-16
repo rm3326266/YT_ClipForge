@@ -33,7 +33,7 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(jm.get_job(j.job_id).clips[0].start,3)
         self.assertEqual(path.read_bytes(),original); self.assertEqual(len(jm.load_all_jobs()),1)
         with closing(sqlite3.connect(jm.store().path)) as db:
-            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0],1)
+            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0],2)
             self.assertEqual(db.execute('PRAGMA integrity_check').fetchone()[0],'ok')
     def test_project_status_and_rename_persist(self):
         j=self.job(); jm._save_job(j)

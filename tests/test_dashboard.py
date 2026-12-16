@@ -16,7 +16,7 @@ class DashboardTest(unittest.TestCase):
     with sync_playwright() as pw:
       browser=pw.chromium.launch(headless=True,executable_path=shutil.which('chromium') or None,args=['--no-sandbox'])
       p=browser.new_page(viewport={'width':1380,'height':880});p.on('pageerror',lambda err:errors.append(str(err)))
-      html=(STATIC/'index.html').read_text().replace('<script src="/static/app.js?v=433"></script>','').replace('<script src="/static/developer.js?v=433"></script>','').replace('<link rel="stylesheet" href="/static/styles.css?v=433" />','')
+      html=(STATIC/'index.html').read_text().replace('<script src="/static/app.js?v=434"></script>','').replace('<script src="/static/developer.js?v=434"></script>','').replace('<link rel="stylesheet" href="/static/styles.css?v=434" />','')
       p.set_default_timeout(5000);p.set_content(html);p.add_style_tag(content=(STATIC/'styles.css').read_text())
       p.evaluate('(job)=>{window.mockJob=job;}',job)
       p.evaluate("""()=>{
@@ -41,8 +41,8 @@ class DashboardTest(unittest.TestCase):
         b=p.locator('#statusBanner').bounding_box();self.assertAlmostEqual(b['y']+b['height'],880,delta=2)
       p.locator('#projectHub summary').click();p.get_by_text('Saved episode',exact=True).wait_for()
       p.locator('#hubSearch').fill('no match');p.get_by_text('No matching results.',exact=True).wait_for();p.locator('#hubSearch').fill('')
-      p.locator('#libraryView').click();p.get_by_text('Cached podcast',exact=True).wait_for();self.assertTrue(p.get_by_role('button',name='New project from video').is_disabled())
-      p.locator('#rights').check();self.assertTrue(p.get_by_role('button',name='New project from video').is_enabled());p.locator('#rights').uncheck()
+      p.locator('#libraryView').click();p.get_by_text('Cached podcast',exact=True).wait_for();self.assertTrue(p.get_by_role('button',name='Fresh transcription from video').is_disabled())
+      p.locator('#rights').check();self.assertTrue(p.get_by_role('button',name='Fresh transcription from video').is_enabled());p.locator('#rights').uncheck()
       p.locator('#projectsView').click();p.get_by_role('button',name='Open project').click();p.locator('.clip-card').wait_for();p.locator('#projectHub summary').click()
       p.locator('#recentJobs').select_option('abcd1234');p.locator('.clip-card').wait_for();footer();
       self.assertEqual(p.locator('#transcriptPanel').count(),0)

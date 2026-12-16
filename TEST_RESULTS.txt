@@ -1,10 +1,8 @@
-YT ClipForge 4.3.3 — verification record
+YT ClipForge 4.3.4 — verification record
 
-Full regression run: 141 passed, 1 failed, 2 FastAPI deprecation warnings (46.06 s). Failure: existing CUDA inference failure test expected a runtime-wide fallback after a missing DLL. Corrected handling to retain global disablement for missing runtime libraries while permitting later model-specific retries after allocation failures.
-Final targeted run after correction: 27 passed, 2 warnings (3.25 s).
-Command: python -m pytest -q tests/test_analysis_speed.py tests/test_reliability_433.py tests/test_story_intelligence_432.py tests/test_ai_first.py --disable-warnings
-Five new tests exercise schema transport and disabled thinking, the observed pair-fragment/all-zero/failed-chapter pattern using synthetic data, context-aware recovery and sanitized Turbo failure, saved-transcript AI retry with zero-clip diagnostic output, and required tag migration.
-The full suite was not rerun after the final correction; do not describe the results as a single 142/142 full-suite pass.
+Final complete regression suite: 153 passed, 2 FastAPI startup-event deprecation warnings (44.78 s).
+Command: python -m pytest -q
+All 11 new tests passed, including source identity normalization, migration/index backfill, cache reuse and invalidation, resolution-cap selection, fresh transcription and AI-only workflow separation, confirmed deletion with tombstones, targeted dependency repair and browser controls. Existing regression tests also passed in the final complete run. The initial full run found one outdated browser label assertion, corrected before the final run.
 Python compilation and JavaScript syntax checks passed.
 
-No live Ollama Qwen3.5 inference, Apex/Turbo inference, physical RTX VRAM/CUDA, Windows desktop runtime or live model download was tested. The user failure pattern was replayed using synthetic transcript rows, not the original video. Clip count and quality improvement are not proven. CPU offload is possible on 4 GB VRAM. User JSON, videos, caches, credentials and generated project data are excluded from the release.
+Limitations: Tests use temporary local media, mocked network/package operations and mocked AI inference where appropriate. No live YouTube download, live package installation, Windows desktop/PyWebView, actual Qwen3.5 or Apex/Turbo inference, or physical RTX CUDA/VRAM test was performed. HTTP 403 is not proven to be a module-version issue. The update does not bypass access restrictions. Cache validation checks file existence, size and modification time, not full decoding or file hashes. Deletion retains shared media, exports, legacy backups and model/ASR caches. Database schema v2 requires a backup before upgrading.
