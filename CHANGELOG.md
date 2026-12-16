@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.1.5 — Data-aware setup and responsive UI
+
+- Explicit approval per missing component; estimated remaining data and observed payload usage before proceeding.
+- Provider-driven per-model progress, bytes, speed, elapsed time, ETA and file/layer counts when available.
+- Cooperative model-download cancellation and provider-cache resume, including optional Large-v3.
+- Responsive scrollable setup screen, wrapped controls, global persistent Ctrl+/Ctrl−/Ctrl+0 zoom.
+
 ## 4.1.4 — Authenticated Hugging Face downloads
 
 - Forward the first-launch read token to both Turbo and Community-1.

@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>YT ClipForge 4.1.4 — Viral Shorts Studio</title>
-  <link rel="stylesheet" href="/static/styles.css?v=414" />
+  <title>YT ClipForge 4.1.5 — Viral Shorts Studio</title>
+  <link rel="stylesheet" href="/static/styles.css?v=415" />
 </head>
 <body>
   <nav class="studio-nav" aria-label="Workspace navigation"><div><button id="studioTab" class="btn ghost sm nav-active">Studio</button><button id="developerTab" class="btn ghost sm">Developer</button></div><span id="resourceSummary" class="hidden">Local processing</span><button id="logsToggle" class="btn ghost sm" aria-expanded="false">Live logs ▴</button></nav>
@@ -13,7 +13,7 @@
       <div class="logo">CF</div>
       <div>
         <h1>YT ClipForge</h1>
-        <p class="subtitle">SHORTS STUDIO <span class="version">4.1.4</span></p>
+        <p class="subtitle">SHORTS STUDIO <span class="version">4.1.5</span></p>
       </div>
     </div>
 
@@ -207,7 +207,7 @@
       <div id="progressFill" class="progress-fill" style="width: 0%"></div>
     </div>
     <span class="dock-icon" id="dockElapsed" title="Elapsed time">◷ <small>—</small></span><button id="dockLogs" class="btn ghost sm" title="Live logs">≡</button></div>
-    <div id="modelTaskPanel" class="transfer-panel hidden"><div class="transfer-heading"><strong id="modelTaskStage">Model maintenance</strong><span id="modelTaskElapsed">—</span></div><progress id="modelTaskProgress" max="100"></progress><small id="modelTaskNote">Native model initialization has no reliable percentage. Open Live logs for details.</small><button id="modelCancel" class="btn ghost sm" disabled>Cancel model download</button></div>
+    <div id="modelTaskPanel" class="transfer-panel hidden"><div class="transfer-heading"><strong id="modelTaskStage">Model maintenance</strong><span id="modelTaskElapsed">—</span></div><progress id="modelTaskProgress" max="100"></progress><div id="modelTaskMetrics" class="model-task-metrics"></div><small id="modelTaskNote">Native model initialization has no reliable percentage. Open Live logs for details.</small><button id="modelCancel" class="btn ghost sm" disabled>Cancel model download</button></div>
     <div id="analysisPanel" class="transfer-panel hidden">
       <div class="transfer-heading"><strong id="analysisStage">Analysis</strong><span id="analysisPercent">—</span></div>
       <div class="progress-track"><div id="analysisFill" class="progress-fill"></div></div>
@@ -243,7 +243,8 @@
   <div class="hub-toolbar"><strong id="speakerStage">Speaker analysis</strong><span id="speakerPercent"></span><progress id="speakerProgress" max="100" style="flex:1"></progress></div>
   <div class="hub-toolbar hub-detail"><span>Device: <b id="speakerDevice">—</b></span><span>Processed: <b id="speakerProcessed">—</b></span><span>Speed: <b id="speakerSpeed">—</b></span><span>Stage elapsed: <b id="speakerElapsed">—</b></span><span>Total runtime: <b id="speakerTotal">—</b></span><span>Stage ETA: <b id="speakerEta">—</b></span></div><small id="speakerNote" class="hub-detail"></small>
 </section><div id="taskToast" class="task-toast hidden" role="status" aria-live="polite"></div></footer>
-  <script src="/static/app.js?v=414"></script>
-  <script src="/static/developer.js?v=414"></script>
+  <script src="/static/ui-common.js?v=415"></script>
+  <script src="/static/app.js?v=415"></script>
+  <script src="/static/developer.js?v=415"></script>
 </body>
 </html>

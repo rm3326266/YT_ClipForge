@@ -1,3 +1,11 @@
+# 4.1.5 — Data-aware first-launch setup
+
+Keep `.venv`, `data`, `exports`, the Hugging Face cache and Ollama storage when upgrading. Launch normally. The setup wizard checks existing models before downloads and lists estimated remaining model payloads. Click the named component button to authorize exactly one installation. When it finishes, review observed data used and the next size estimate before approving the next component. You can close the wizard between components and continue on another connection later.
+
+During a supported model transfer, **Cancel download** requests a cooperative stop at the next provider checkpoint. Wait for the paused status before closing the application. **Resume** continues the missing model without deliberately deleting partial files. Hugging Face HTTP transfers can reuse incomplete files and Ollama can reuse layers; a provider may re-fetch a chunk or layer. WinGet or pip installation is not cancellable from the wizard. Unreported byte counts/ETA are Unknown. Session payload counters reset when the application restarts and exclude protocol overhead and package installations.
+
+Use Ctrl+Plus (or Ctrl+=), Ctrl+Minus and Ctrl+0 for UI scaling; the browser/WebView stores the zoom preference. The setup screen scrolls when it does not fit. The same byte telemetry is used for the optional Large-v3 download in Developer.
+
 # 4.1.4 — Hugging Face authentication
 
 Use the same Hugging Face read token for Turbo and Community-1 in first-launch setup. In Developer, enter an optional read token before downloading or repairing Large-v3. ClipForge clears the field upon submission and does not persist it. An existing Hugging Face login or HF_TOKEN environment variable can also be used. Authentication can raise rate limits but does not guarantee higher transfer speeds. Community-1 still needs repository access. Ollama and Qwen do not use Hugging Face credentials.

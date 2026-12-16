@@ -1,6 +1,8 @@
 """Single maintenance operation; model downloads are explicit and cancellable."""
 from __future__ import annotations
-import os, sys, time, threading, subprocess
+import os, sys, time, threading, subprocess, tempfile, json
+from pathlib import Path
+from app.download_telemetry import PREFIX
 from app.dev_settings import settings, log, MODELS, MODEL_REPOS, memory_info, gpu_info, CORES, VRAM_EST, RAM_EST
 from app.process_utils import quiet_process_options
 from app import transcriber as tr
@@ -39,51 +41,65 @@ def release_all():
 
 
 def _download(name, force=False, token=""):
-    # No arbitrary commands or paths accepted. HF download output is read in real time.
-    cmd=[sys.executable,'-u','-c','from huggingface_hub import snapshot_download; import os, sys; print(snapshot_download(sys.argv[1], token=os.environ.get("HF_TOKEN") or None, allow_patterns=["config.json","preprocessor_config.json","model.bin","tokenizer.json","vocabulary.*"], force_download=sys.argv[2]=="1"))',MODEL_REPOS[name],str(int(force))]
-    env={**os.environ,'HF_HUB_DISABLE_SYMLINKS_WARNING':'1','HF_HUB_DISABLE_PROGRESS_BARS':'0','HF_HUB_ETAG_TIMEOUT':'15','HF_HUB_DOWNLOAD_TIMEOUT':'60'}
+    cmd=[sys.executable,'-u','-m','app.download_telemetry','hf',MODEL_REPOS[name],str(int(force))]
+    env={**os.environ,'HF_HUB_DISABLE_SYMLINKS_WARNING':'1','HF_HUB_DISABLE_XET':'1','HF_HUB_ETAG_TIMEOUT':'15','HF_HUB_DOWNLOAD_TIMEOUT':'60'}
     if token:env['HF_TOKEN']=token
-    secret=env.get('HF_TOKEN','')
-    if secret:log('Model download','Hugging Face authentication supplied for this transfer (token hidden)')
-    proc=subprocess.Popen(cmd,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding='utf-8',errors='replace',bufsize=1,env=env,**quiet_process_options())
-    def reader():
-        for line in proc.stdout:
-            line=line.strip()
-            if line: log('Model download',line.replace(secret,'[credential redacted]') if secret else line)
-    t=threading.Thread(target=reader,daemon=True); t.start(); started=time.monotonic()
+    if env.get('HF_TOKEN'):log('Model download','Hugging Face authentication supplied for this transfer (token hidden)')
+    _run_gpu_command(cmd,3600,'Model download',env=env,cancellable=True)
+    tr.cached_model_path(name)
+
+
+def _transfer_event(line):
+    if not line.startswith(PREFIX):return False
     try:
-        while proc.poll() is None:
-            if _CANCEL.wait(.2): raise InterruptedError('Download cancelled')
-            if time.monotonic()-started>3600: raise TimeoutError('Model download exceeded one hour; retry to resume cached files')
-        t.join(2)
-        if proc.returncode: raise RuntimeError(f'Model download failed (exit {proc.returncode}); see live logs')
-        tr.cached_model_path(name)
-    finally:
-        if proc.poll() is None: proc.kill()
-        proc.wait(); t.join(2)
-        if proc.stdout: proc.stdout.close()
+        data=json.loads(line[len(PREFIX):]);allowed={'total_bytes','available_bytes','transferred_bytes','remaining_bytes','files_done','files_total','elapsed','phase'}
+        data={k:v for k,v in data.items() if k in allowed}
+        with _LOCK:
+            old=_TASK.get('transfer') or {};d={**old,**data}
+            elapsed=d.get('elapsed') or 0;amount=d.get('transferred_bytes');left=d.get('remaining_bytes');total=d.get('total_bytes');available=d.get('available_bytes')
+            speed=amount/elapsed if amount is not None and elapsed>0 else None
+            d.update(speed_bps=speed,eta_seconds=left/speed if left is not None and speed and speed>0 else None)
+            _TASK.update(transfer=d,percent=min(100,100*available/total) if total and available is not None else None)
+        return True
+    except (ValueError,TypeError):return False
+
 
 def _run_gpu_command(cmd, timeout, source, *, env=None, cancellable=False):
-    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-        text=True, encoding='utf-8', errors='replace', bufsize=1, env=env, **quiet_process_options())
-    def reader():
-        for line in proc.stdout:
-            if line.strip():
-                text=line.strip(); secret=(env or {}).get('HF_TOKEN','')
-                log(source,text.replace(secret,'[credential redacted]') if secret else text)
-    t=threading.Thread(target=reader,daemon=True); t.start()
-    try:
-        started=time.monotonic()
-        while proc.poll() is None:
-            if cancellable and _CANCEL.wait(.2):raise InterruptedError('Download cancelled')
-            if not cancellable:time.sleep(.2)
-            if time.monotonic()-started>timeout:raise TimeoutError(f'{source} timed out')
-        if proc.returncode:
-            raise RuntimeError(f'{source} failed (exit {proc.returncode}); see Live logs')
-    finally:
-        if proc.poll() is None: proc.kill()
-        proc.wait(); t.join(3)
-        if proc.stdout: proc.stdout.close()
+    # Cooperative pause marker: the child closes network/file contexts at a
+    # progress checkpoint. A stalled download child can be stopped after grace;
+    # package installers are deliberately not interruptible.
+    with tempfile.TemporaryDirectory(prefix='clipforge-transfer-') as tmp:
+        marker=Path(tmp)/'pause';child_env={**(os.environ if env is None else env)}
+        if cancellable:child_env['CF_CANCEL_FILE']=str(marker);update(can_cancel=True)
+        try:
+            proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                text=True, encoding='utf-8', errors='replace', bufsize=1, env=child_env, **quiet_process_options())
+        except Exception:
+            if cancellable:update(can_cancel=False)
+            raise
+        def reader():
+            for line in proc.stdout:
+                text=line.strip()
+                if text and not (cancellable and _transfer_event(text)):
+                    secret=child_env.get('HF_TOKEN','');log(source,text.replace(secret,'[credential redacted]') if secret else text)
+        t=threading.Thread(target=reader,daemon=True); t.start()
+        pause_at=None
+        try:
+            started=time.monotonic()
+            while proc.poll() is None:
+                if cancellable and _CANCEL.is_set():
+                    if pause_at is None:marker.touch();pause_at=time.monotonic()
+                    if time.monotonic()-pause_at>65:raise InterruptedError('Download paused after network stall; partial cache retained.')
+                time.sleep(.15)
+                if time.monotonic()-started>timeout:raise TimeoutError(f'{source} timed out; retry to reuse cached files')
+            t.join(3)
+            if cancellable and (proc.returncode==130 or _CANCEL.is_set()):raise InterruptedError('Download paused; retry to reuse cached files.')
+            if proc.returncode:raise RuntimeError(f'{source} failed (exit {proc.returncode}); see Live logs')
+        finally:
+            if proc.poll() is None:proc.kill()
+            proc.wait();t.join(3)
+            if proc.stdout:proc.stdout.close()
+            if cancellable:update(can_cancel=False)
 
 
 def _probe_cuda():
@@ -201,12 +217,12 @@ def start(action,name,token=''):
     if token and not ((name in MODELS and action in ('download','refresh','repair')) or (name==am.SPEAKER and action in ('download','refresh'))):raise ValueError('Token only accepted for Hugging Face model downloads or cache repair')
     with _LOCK:
         if busy(): raise ValueError('Developer task is already running')
-        _CANCEL.clear(); update(status='running',stage=f'Preparing {action}',model=name,error='',started_at=time.time(),percent=None,action=action)
+        _CANCEL.clear(); update(status='running',stage=f'Preparing {action}',model=name,error='',started_at=time.time(),percent=None,action=action,transfer={},can_cancel=False)
         threading.Thread(target=_worker,args=(action,name,token),daemon=True).start()
         return task()
 
 def cancel():
     with _LOCK:
-        if busy() and _TASK.get('action') in ('download','refresh'): _CANCEL.set(); update(stage='Cancelling download')
+        if busy() and _TASK.get('can_cancel') and _TASK.get('action') in ('download','refresh','repair','setup'): _CANCEL.set(); update(stage='Cancelling download')
         else: raise ValueError('Only model downloads can be interrupted safely; native model loading must finish')
     return task()

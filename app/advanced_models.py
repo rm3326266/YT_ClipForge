@@ -155,28 +155,15 @@ def download_speaker(run,update,token='',force=False):
     MODELS_DIR.mkdir(parents=True,exist_ok=True)
     (MODELS_DIR/'speaker-weights.ok').unlink(missing_ok=True)
     update(stage='Downloading Community-1 weights · see live logs')
-    script='from huggingface_hub import snapshot_download; import os, sys; snapshot_download(sys.argv[1],token=os.environ.get("HF_TOKEN") or None,local_dir=sys.argv[2],force_download=sys.argv[3]=="1"); print("Model transfer complete")'
-    env={**os.environ,'HF_HUB_DISABLE_SYMLINKS_WARNING':'1','HF_HUB_DOWNLOAD_TIMEOUT':'60'}
+    env={**os.environ,'HF_HUB_DISABLE_SYMLINKS_WARNING':'1','HF_HUB_DOWNLOAD_TIMEOUT':'60','HF_HUB_DISABLE_XET':'1'}
     if token:env['HF_TOKEN']=token
-    run([sys.executable,'-u','-c',script,REPO,str(speaker_dir()),str(int(force))],3600,'Speaker download',env=env,cancellable=True)
+    run([sys.executable,'-u','-m','app.download_telemetry','hf',REPO,str(int(force)),str(speaker_dir())],3600,'Speaker download',env=env,cancellable=True)
     if not speaker_ready_path(speaker_dir()):raise RuntimeError('Incomplete speaker model; accept the model terms on Hugging Face and retry with a read token.')
     (MODELS_DIR/'speaker-weights.ok').write_text('ok',encoding='utf-8')
 
 def pull_ollama(run,update):
     update(stage='Downloading / refreshing Qwen2.5 3B · see live logs')
-    # Pull through the local API when no CLI is on PATH, stream progress in a child for cancellation.
-    script='''import json,urllib.request,sys
-op=urllib.request.build_opener(urllib.request.ProxyHandler({}))
-r=urllib.request.Request("http://127.0.0.1:11434/api/pull",data=json.dumps({"model":sys.argv[1],"stream":True}).encode(),headers={"Content-Type":"application/json"})
-with op.open(r,timeout=180) as f:
- for line in f:
-  d=json.loads(line)
-  if d.get("error"):raise RuntimeError(d["error"])
-  print(d.get("status",""),d.get("completed",""),"/",d.get("total",""),flush=True)
-  if d.get("status")=="success":break
- else:raise RuntimeError("Model pull ended before success")
-'''
-    run([sys.executable,'-u','-c',script,OLLAMA],3600,'Ollama download',cancellable=True)
+    run([sys.executable,'-u','-m','app.download_telemetry','ollama',OLLAMA],3600,'Ollama download',cancellable=True)
     if not any(x.get('name',x.get('model'))==OLLAMA for x in ollama_tags() or []):raise RuntimeError('Ollama model not present after download')
     MODELS_DIR.mkdir(parents=True,exist_ok=True); (MODELS_DIR/'ollama-model.ok').write_text('ok',encoding='utf-8')
 

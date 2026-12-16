@@ -13,7 +13,7 @@ from app.transcriber import is_whisper_available
 from app.hardware import available_encoders
 from pydantic import BaseModel, Field
 STATIC_DIR=Path(__file__).resolve().parent/'static'
-app=FastAPI(title='YT ClipForge',version='4.1.4')
+app=FastAPI(title='YT ClipForge',version='4.1.5')
 app.mount('/static',StaticFiles(directory=str(STATIC_DIR)),name='static')
 
 @app.middleware('http')
@@ -78,18 +78,25 @@ def first_launch_status():
 
 class FirstLaunchRequest(BaseModel):
     token: str = Field(default='',max_length=256,repr=False)
+    component: str | None = None
 
 @app.post('/api/first-launch/install')
 def first_launch_install(req:FirstLaunchRequest):
     with _JOBS_LOCK:
         ensure_idle()
-        return fl.start(install=True,token=req.token)
+        return fl.start(install=True,token=req.token,component=req.component)
 
 @app.post('/api/first-launch/check')
-def first_launch_check():
+def first_launch_check(req:FirstLaunchRequest=FirstLaunchRequest()):
     with _JOBS_LOCK:
         ensure_idle()
-        return fl.start()
+        return fl.start(token=req.token)
+
+
+@app.post('/api/first-launch/cancel')
+def first_launch_cancel():
+    if mm.task().get('action')!='setup':raise ValueError('No setup download is active.')
+    return mm.cancel()
 
 
 def _large_v3_present():
@@ -285,7 +292,7 @@ def developer_cancel(): return mm.cancel()
 def developer_startup():
     ds.install_library_logs()
     load_all_jobs()
-    ds.log('System','ClipForge 4.1.4 started')
+    ds.log('System','ClipForge 4.1.5 started')
     # Preloading is deferred until the required-model check completes.
 
 

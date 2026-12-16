@@ -4,7 +4,7 @@
 
 ClipForge analyzes long-form videos, ranks promising moments, lets you approve clips in batches, and renders captioned vertical MP4s. Built with Python, FastAPI, vanilla JavaScript, Faster-Whisper, OpenCV and FFmpeg.
 
-**Version:** 4.1.4 · Windows-first · Local desktop application
+**Version:** 4.1.5 · Windows-first · Local desktop application
 
 ## Features
 
@@ -16,6 +16,14 @@ ClipForge analyzes long-form videos, ranks promising moments, lets you approve c
 - CUDA Whisper inference where available; verified NVIDIA NVENC, Intel Quick Sync and CPU encoder selection with fallback.
 - Persistent bottom progress dock, stage-specific throughput and ETA where measurable, cancellation and automatic control locking. Video players are preserved across active render polls.
 
+## New in v4.1.5 — Data-aware setup and responsive UI
+
+- Startup verifies local components, estimates missing payload sizes and waits for explicit approval for **each** next component (Turbo → Ollama runtime → Qwen → Community-1). Cached components are skipped. There is no auto-start of a second download.
+- Each active transfer shows available/total/remaining bytes, observed transferred payload, average speed, elapsed time, ETA and file/layer progress when reported. Overall setup shows verified components and estimated remaining data. Partial caches and provider metadata can make estimates conservative. These are model payload figures, not ISP billing totals; WinGet/pip installer bytes and unsupported counters are unknown.
+- Cancel requests a cooperative checkpoint, preserves cached files and returns to the setup screen. Resume starts the same missing component using provider-native partial caches. The provider may repeat an uncommitted chunk/layer; a stalled worker is stopped after a grace period. Package installers cannot safely pause mid-transaction.
+- Setup scrolls vertically at small viewport sizes; controls wrap instead of clipping. Ctrl+Plus / Ctrl+Minus zoom by 10% (50–200%), Ctrl+0 resets. Preference is stored in the WebView/browser local storage and applies to setup, Studio, Developer and logs. Actual Windows DPI behavior remains to be verified.
+- Optional Large-v3 in Developer uses the same transfer reporting. No new required packages or database schema changes.
+
 ## New in v4.1.4 — Authenticated Hugging Face downloads
 
 A single optional read token in first-launch setup is used for both Turbo and Community-1. Developer provides an optional token for Large-v3 downloads and cache repair. Tokens are passed only to the download subprocess environment and are not saved by ClipForge. Authentication raises Hub rate limits but cannot guarantee faster transfers. Existing Hugging Face login is supported.
@@ -23,7 +31,7 @@ A single optional read token in first-launch setup is used for both Turbo and Co
 ## New in v4.1.3 — Required-model startup setup
 
 - First launch checks the local Faster-Whisper Large-v3 Turbo cache, Ollama runtime/service, Qwen2.5 3B tag, and Community-1 weights/runtime. If all are present, Studio opens without downloading anything.
-- Otherwise a dedicated setup screen offers **Download missing models**. The order is Turbo, Ollama, Qwen, Community-1. Completed assets are reused on retry or restart. The same checks run on subsequent launches, so a missing model can be restored.
+- Otherwise a dedicated setup screen requests confirmation for each missing component (v4.1.5). The order is Turbo, Ollama, Qwen, Community-1. Completed assets are reused on retry or restart. The same checks run on subsequent launches, so a missing model can be restored.
 - Community-1 is gated: accept the model terms and supply a read token only if authentication is required. Existing complete weights need no token. Tokens are not persisted by ClipForge.
 - Large-v3 is the only model weight download exposed in Developer. Preload/unload, runtime maintenance and hardware controls remain. The default is Large-v3 when installed; Studio selects Turbo when Large-v3 is absent, so a fresh setup is immediately usable.
 - Keep `.venv`, `data`, `exports`, the Hugging Face cache, and Ollama storage. Run `setup.bat` for missing Python dependencies, not for routine launch. WinGet installation is Windows-only. Local presence checks do not guarantee GPU inference or cryptographic integrity.
@@ -161,7 +169,7 @@ setup.bat                 Windows dependency setup
 launch.bat                Windows launcher
 publish.py                Optional authorized YouTube publishing CLI
 requirements*.txt         Core and optional dependencies
-TEST_RESULTS.txt          Recorded verification from release 4.1.4
+TEST_RESULTS.txt          Recorded verification from release 4.1.5
 CHANGELOG.md              Version history
 ```
 
