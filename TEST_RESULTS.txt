@@ -1,6 +1,7 @@
-YT ClipForge 4.1.5 verification
+YT ClipForge 4.2.5 verification
 
-Targeted regression run: 55 tests passed in 14.282 seconds. Covered first launch, setup telemetry, HF authentication, advanced models and UI, model preferences, shared runtime setup, Developer API and browser UI, source transfers and GPU dependency logic.
-Final seven setup-specific tests passed in 2.190 seconds, including an additional Ollama streaming telemetry test (56 distinct targeted tests across the two runs). Simulated HF interruption retained 20 bytes and resumed the remaining 80. Chromium layout tested 800x500 at 100%, 640x400 at 150%, 1024x600 at 125%, 400x300 at 200%; bottom Recheck button reachable. Keyboard zoom and mocked local-storage writes tested. Python compilation and JavaScript syntax checked.
-
-Limitations: the complete regression suite, live HF/Ollama downloads, real Windows/PyWebView storage and DPI behavior, WinGet installs and physical GPU inference were not tested in this release. Provider resume may repeat chunks/layers; actual network bytes and installer sizes may be unavailable. No model weights or test data bundled.
+59 targeted tests passed in 10.964 seconds (final broad run).
+Five new caption tests: mocked Apex inference configuration, Roman text and banner removal, persisted manual edits / delete / restore and trim, real FFmpeg manual and caption-free rendering, Chromium manual editor.
+Existing regression coverage: model selection/cache, authentication, setup transfer/cancel/resume, responsive zoom, SQLite projects, AI-first discovery, speaker processing, transfer metrics, subtitle generation.
+Python compileall and node --check for all frontend scripts passed.
+Complete regression suite, live Apex download, native GPU inference, real Hinglish audio accuracy and Windows WebView behavior were not verified.

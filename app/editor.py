@@ -182,15 +182,15 @@ def render_short_clip(
     stage_cb('Preparing captions and filters')
     with tempfile.TemporaryDirectory(prefix="ytclip_render_") as tmp:
         ass_path: Optional[Path] = None
-        if (settings.burn_captions and clip.words) or (settings.show_hook_banner and clip.hook_text):
+        caption_words=clip.words if clip.caption_overrides is None else clip.caption_overrides
+        if settings.burn_captions and caption_words:
             ass_path = generate_ass_subtitles(
                 out_ass_path=Path(tmp) / f"{clip.id}.ass",
-                words=clip.words if settings.burn_captions else [],
+                words=caption_words,
                 clip_start=clip.start,
                 clip_duration=clip_dur,
                 style=settings.caption_style,
-                hook_text=clip.hook_text,
-                show_hook_banner=settings.show_hook_banner,
+                manual=clip.caption_overrides is not None,
             )
 
         filter_complex = _build_filter_complex(
@@ -216,7 +216,7 @@ def render_short_clip(
             stage_cb("Trimming edge silence")
             actual_start, actual_end = _trim_edge_silence(source_video, clip.start, clip.end)
             if ass_path:
-                generate_ass_subtitles(ass_path,clip.words if settings.burn_captions else [],actual_start,actual_end-actual_start,settings.caption_style,clip.hook_text,settings.show_hook_banner)
+                generate_ass_subtitles(ass_path,caption_words,actual_start,actual_end-actual_start,settings.caption_style,manual=clip.caption_overrides is not None)
             if actual_start != clip.start and crop_expr:
                 filter_complex = _build_filter_complex(src_w,src_h,resolved_layout,face_x_norm,settings.filter_preset,ass_path,None,settings.subtle_zoom,settings.resolution,settings.performance)
         render_duration=actual_end-actual_start

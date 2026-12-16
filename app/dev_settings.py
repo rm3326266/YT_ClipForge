@@ -6,8 +6,8 @@ from pydantic import BaseModel, Field
 from app.config import DATA_DIR
 from app.process_utils import quiet_process_options
 
-MODELS = ('large-v3','large-v3-turbo')
-MODEL_REPOS = {'large-v3':'Systran/faster-whisper-large-v3','large-v3-turbo':'mobiuslabsgmbh/faster-whisper-large-v3-turbo'}
+MODELS = ('large-v3','large-v3-turbo','hinglish-apex')
+MODEL_REPOS = {'large-v3':'Systran/faster-whisper-large-v3','large-v3-turbo':'mobiuslabsgmbh/faster-whisper-large-v3-turbo','hinglish-apex':'abhayhadez/anchor-hinglish-apex-ct2'}
 DEFAULT_MODEL = 'large-v3'
 CORES = os.cpu_count() or 4
 class DeveloperSettings(BaseModel):
@@ -15,7 +15,7 @@ class DeveloperSettings(BaseModel):
     ram_gib: int = Field(default=0,ge=0,le=256) # zero: automatic
     device: Literal['auto','cuda','cpu']='auto'
     encoder: Literal['auto','cpu','intel','nvidia']='auto'
-    model: Literal['large-v3','large-v3-turbo']='large-v3'
+    model: Literal['large-v3','large-v3-turbo','hinglish-apex']='large-v3'
     preload_on_start: bool=False
     release_after_job: bool=True
     speaker_device: Literal['auto','cuda','cpu']='auto'
@@ -86,8 +86,8 @@ def gpu_info():
     except Exception as e: return {'devices':[],'error':str(e)[:500]}
 
 # Conservative estimates for model admission, not measured allocation or hard limits.
-VRAM_EST={'large-v3':3500,'large-v3-turbo':2500}
-RAM_EST={'large-v3':6,'large-v3-turbo':5}
+VRAM_EST={'large-v3':3500,'large-v3-turbo':2500,'hinglish-apex':2500}
+RAM_EST={'large-v3':6,'large-v3-turbo':5,'hinglish-apex':5}
 
 def check_ram(model):
     budget=settings().ram_gib; available=memory_info()['available_gib']; need=RAM_EST[model]

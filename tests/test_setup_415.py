@@ -57,8 +57,8 @@ class SetupLayoutTests(unittest.TestCase):
     def test_zoom_scroll_and_confirmation(self):
         with sync_playwright() as pw:
             browser=pw.chromium.launch(headless=True,executable_path=shutil.which('chromium') or None,args=['--no-sandbox']);page=browser.new_page(viewport={'width':800,'height':500});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-            html=(STATIC_DIR/'setup.html').read_text();html=html.replace('<link rel="stylesheet" href="/static/styles.css?v=415">','<style>'+ (STATIC_DIR/'styles.css').read_text()+'</style>')
-            for name in ('ui-common','setup'):html=html.replace(f'<script src="/static/{name}.js?v=415"></script>','')
+            html=(STATIC_DIR/'setup.html').read_text();html=html.replace('<link rel="stylesheet" href="/static/styles.css?v=425">','<style>'+ (STATIC_DIR/'styles.css').read_text()+'</style>')
+            for name in ('ui-common','setup'):html=html.replace(f'<script src="/static/{name}.js?v=425"></script>','')
             page.set_content(html);page.evaluate("""()=>{let store={};Object.defineProperty(window,'localStorage',{value:{getItem:k=>store[k]??null,setItem:(k,v)=>store[k]=v}});window.fetch=async path=>({ok:true,json:async()=>path.includes('/logs')?[]:{status:'missing',steps:{'large-v3-turbo':'missing',ollama:'missing','qwen2.5:3b':'missing','community-1':'missing'},next:'large-v3-turbo',plans:{'large-v3-turbo':{remaining_bytes:100}},task:{status:'done'}}});}""")
             page.add_script_tag(content=(STATIC_DIR/'ui-common.js').read_text());page.add_script_tag(content=(STATIC_DIR/'setup.js').read_text());page.wait_for_function("!document.querySelector('#setupInstall').disabled")
             self.assertIn('Large-v3 Turbo',page.locator('#setupInstall').inner_text());page.keyboard.press('Control+=');self.assertEqual(page.evaluate('cfZoom.get()'),110);self.assertEqual(page.evaluate("localStorage.getItem('clipforge-ui-zoom-v1')"),'110');page.keyboard.press('Control+-');self.assertEqual(page.evaluate('cfZoom.get()'),100);page.keyboard.press('Control+=');page.keyboard.press('Control+0');self.assertEqual(page.evaluate('cfZoom.get()'),100)

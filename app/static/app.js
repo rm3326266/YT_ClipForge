@@ -46,7 +46,6 @@ const els = {
   filterPreset: document.getElementById("filterPreset"),
   captionStyle: document.getElementById("captionStyle"),
   burnCaptions: document.getElementById("burnCaptions"),
-  showHookBanner: document.getElementById("showHookBanner"),
   normalizeAudio: document.getElementById("normalizeAudio"),
   useNvenc: document.getElementById("useNvenc"),
   renderBtn: document.getElementById("renderBtn"),
@@ -84,6 +83,8 @@ async function initSystem() {
       qualityModel.disabled=!sys.large_v3_installed;
       if(!sys.large_v3_installed&&document.getElementById('whisperModel').value==='large-v3')document.getElementById('whisperModel').value='large-v3-turbo';
     }
+    const apexOption=document.querySelector('#whisperModel option[value="hinglish-apex"]');
+    if(sys.hinglish_apex_installed!==undefined){apexOption.disabled=!sys.hinglish_apex_installed;apexOption.textContent=sys.hinglish_apex_installed?'Hinglish Apex — Hindi + English (Roman)':'Hinglish Apex — Download in Developer';if(!sys.hinglish_apex_installed&&document.getElementById('whisperModel').value==='hinglish-apex')document.getElementById('whisperModel').value=sys.large_v3_installed?'large-v3':'large-v3-turbo';}
     document.getElementById("aiConfigHint").textContent = `Ollama: ${sys.semantic_model || "not configured"} · Speaker model: ${sys.diarization_configured ? "configured" : "not configured"}`;
     const encoders=sys.encoders || {};
     const available=Object.entries(encoders).filter(([,v])=>v.ok).sort((a,b)=>b[1].speed-a[1].speed);
@@ -405,17 +406,12 @@ function buildClipCard(job, clip) {
         <div class="duration-badge">${clip.duration.toFixed(1)}s</div>
       </div>
 
-      <div class="clip-input-group">
-        <label>Top Hook Banner</label>
-        <input type="text" class="hook-input" value="${escapeAttr(clip.hook_text || "")}" />
-      </div>
-
-      <div class="clip-input-group">
+<div class="clip-input-group">
         <label>Shorts Title</label>
         <input type="text" class="title-input" value="${escapeAttr(clip.title_idea || "")}" />
       </div>
 
-      <div class="transcript-box">${escapeHtml(clip.transcript_preview || "No transcript captured for this segment.")}</div>
+      <div class="caption-card-row"><span class="panel-sub">${clip.caption_overrides===null||clip.caption_overrides===undefined?"Automatic captions":clip.caption_overrides.length?"Manual captions saved":"Captions removed"}</span><button type="button" class="btn ghost sm edit-captions">Edit captions</button></div>
 
       <div class="clip-actions">
         <button class="btn ${clip.status === "accepted" ? "success" : "ghost"} accept-btn">Accept</button>
@@ -471,14 +467,9 @@ function buildClipCard(job, clip) {
   startInput.onchange = () => saveTrim(parseFloat(startInput.value) || 0, clip.end);
   endInput.onchange = () => saveTrim(clip.start, parseFloat(endInput.value) || clip.end);
 
-  card.querySelector(".hook-input").onchange = async (e) => {
-    const updated = await api(`/api/jobs/${job.job_id}/clips/${clip.id}`, {
-      method: "PATCH",
-      body: JSON.stringify({ hook_text: e.target.value }),
-    });
-    Object.assign(clip, updated);
-  };
 
+
+  card.querySelector(".edit-captions").onclick=()=>openCaptionEditor(job,clip);
   card.querySelector(".title-input").onchange = async (e) => {
     const updated = await api(`/api/jobs/${job.job_id}/clips/${clip.id}`, {
       method: "PATCH",
@@ -679,7 +670,6 @@ els.renderBtn.onclick = async () => {
         filter_preset: els.filterPreset.value,
         burn_captions: els.burnCaptions.checked,
         caption_style: els.captionStyle.value,
-        show_hook_banner: els.showHookBanner.checked,
         normalize_audio: els.normalizeAudio.checked,
         use_nvenc: els.useNvenc.checked,
         performance: document.getElementById("performance").value,
@@ -859,3 +849,21 @@ function applyPerformance(){
  document.getElementById("trimSilence").checked=false;
 }
 document.getElementById("performance").onchange=applyPerformance;
+
+
+async function openCaptionEditor(job,clip){
+  if(locked()||speakerBusy()||document.querySelector('.caption-dialog'))return;
+  let draft;try{draft=await api(`/api/jobs/${job.job_id}/clips/${clip.id}/captions`);}catch(e){taskToast(e.message);return;}
+  if(locked()||speakerBusy()||state.currentJob?.job_id!==job.job_id||document.querySelector('.caption-dialog'))return;
+  const dialog=document.createElement('dialog');dialog.className='caption-dialog';
+  dialog.innerHTML=`<header class="caption-dialog-head"><div><h2>Edit clip captions</h2><p class="panel-sub">Hindi, English or Hinglish in Roman letters. Times are relative to this clip.</p></div><button class="btn ghost sm cap-close" type="button">Close</button></header><div class="caption-dialog-content"><video class="caption-preview" controls preload="metadata"></video><p class="caption-current" aria-live="polite"></p><p class="panel-sub">Edit the text and time of each line, or remove it. Manual captions display as whole lines. Restore automatic captions to return to word highlighting.</p><div class="caption-cues"></div><button class="btn ghost cap-add" type="button">+ Add caption</button><p class="caption-error" role="alert"></p></div><footer class="caption-dialog-foot"><button class="btn ghost cap-restore" type="button">Restore automatic</button><button class="btn danger cap-clear" type="button">Remove all</button><button class="btn primary cap-save" type="button">Save captions</button></footer>`;
+  const $=q=>dialog.querySelector(q),list=$('.caption-cues'),video=$('.caption-preview');video.src=job.video_stream_url;let duration=clip.end-clip.start;
+  function relative(value){return Math.max(0,Math.min(duration,Math.round((value-clip.start)*1000)/1000));}
+  function addRow(start,end,text){const row=document.createElement('div');row.className='caption-cue';row.innerHTML='<label>Start (s)<input class="cap-start" type="number" min="0" step="0.01"></label><label>End (s)<input class="cap-end" type="number" min="0" step="0.01"></label><label class="cap-text-label">Caption<textarea class="cap-text" maxlength="180" rows="2"></textarea></label><div class="cap-actions"><button type="button" class="btn ghost sm cap-seek">Preview</button><button type="button" class="btn danger sm cap-delete">Remove</button></div>';row.querySelector('.cap-start').value=start;row.querySelector('.cap-end').value=end;row.querySelector('.cap-text').value=text;row.querySelector('.cap-seek').onclick=()=>{video.currentTime=clip.start+Number(row.querySelector('.cap-start').value);video.play().catch(()=>{});};row.querySelector('.cap-delete').onclick=()=>row.remove();list.append(row);}
+  for(const cue of draft)addRow(relative(cue.start),relative(cue.end),cue.word);
+  video.addEventListener('loadedmetadata',()=>{video.currentTime=clip.start;});video.addEventListener('timeupdate',()=>{if(video.currentTime>=clip.end){video.pause();video.currentTime=clip.start;}const t=video.currentTime-clip.start;const r=[...list.children].find(x=>Number(x.querySelector('.cap-start').value)<=t&&t<Number(x.querySelector('.cap-end').value));$('.caption-current').textContent=r?r.querySelector('.cap-text').value:'';});
+  $('.cap-add').onclick=()=>{const last=list.lastElementChild;let s=last?Number(last.querySelector('.cap-end').value):0;if(s>=duration)s=Math.max(0,duration-2);addRow(s,Math.min(duration,s+2),'');list.lastElementChild.querySelector('.cap-text').focus();};
+  let saving=false;async function save(value){if(saving)return;if(locked()||speakerBusy()||state.currentJob?.job_id!==job.job_id){$('.caption-error').textContent='Finish the current task before saving.';return;}saving=true;dialog.querySelectorAll('button').forEach(b=>b.disabled=true);try{const updated=await api(`/api/jobs/${job.job_id}/clips/${clip.id}`,{method:'PATCH',body:JSON.stringify({caption_overrides:value})});const current=state.currentJob.clips.find(c=>c.id===clip.id);if(current)Object.assign(current,updated);state.viewExported.delete(clip.id);dialog.close();renderJob(state.currentJob);taskToast('Caption changes saved. Render again to apply.');}catch(e){$('.caption-error').textContent=e.message;}finally{saving=false;dialog.querySelectorAll('button').forEach(b=>b.disabled=false);}}
+  $('.cap-save').onclick=()=>{try{const cues=[...list.children].map(r=>{const startField=r.querySelector('.cap-start'),endField=r.querySelector('.cap-end'),start=startField.value===""?NaN:Number(startField.value),end=endField.value===""?NaN:Number(endField.value),word=r.querySelector('.cap-text').value.trim();if(!word||!Number.isFinite(start)||!Number.isFinite(end)||start<0||end>duration+.0001||end-start<.06)throw Error('Each line needs text and a valid start/end inside the clip.');return {word,start:Math.max(clip.start,clip.start+start),end:Math.min(clip.end,clip.start+end)};}).sort((a,b)=>a.start-b.start);for(let i=1;i<cues.length;i++)if(cues[i].start<cues[i-1].end)throw Error('Caption lines cannot overlap.');save(cues);}catch(e){$('.caption-error').textContent=e.message;}};
+  $('.cap-clear').onclick=()=>{if(confirm('Remove all captions from this clip? You can restore automatic captions later.'))save([]);};$('.cap-restore').onclick=()=>save(null);$('.cap-close').onclick=()=>dialog.close();dialog.addEventListener('cancel',e=>{if(saving)e.preventDefault();});dialog.addEventListener('close',()=>{video.pause();dialog.remove();});document.body.append(dialog);dialog.showModal();
+}

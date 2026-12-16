@@ -8,7 +8,7 @@ from app.models import AnalyzeRequest, VideoJob
 from app.server import app
 
 class ModelRefreshTests(unittest.TestCase):
-    def test_only_two_models_and_default(self):
+    def test_supported_models_and_default(self):
         self.assertEqual(AnalyzeRequest().whisper_model,'large-v3')
         self.assertEqual(ds.DeveloperSettings().model,'large-v3')
         self.assertEqual(AnalyzeRequest(whisper_model='large-v3-turbo').whisper_model,'large-v3-turbo')
@@ -43,12 +43,12 @@ except ImportError:
 class ModelRefreshUI(unittest.TestCase):
     def test_source_selection_and_completed_speaker_cleanup(self):
         static=Path(__file__).resolve().parents[1]/'app'/'static'
-        html=(static/'index.html').read_text().replace('<script src="/static/app.js?v=415"></script>','').replace('<script src="/static/developer.js?v=415"></script>','').replace('<link rel="stylesheet" href="/static/styles.css?v=415" />','')
+        html=(static/'index.html').read_text().replace('<script src="/static/app.js?v=425"></script>','').replace('<script src="/static/developer.js?v=425"></script>','').replace('<link rel="stylesheet" href="/static/styles.css?v=425" />','')
         with sync_playwright() as pw:
             browser=pw.chromium.launch(headless=True,executable_path=shutil.which('chromium') or None,args=['--no-sandbox']);p=browser.new_page(viewport={'width':1380,'height':880});p.set_default_timeout(5000);errors=[];p.on('pageerror',lambda e:errors.append(str(e)));p.set_content(html);p.add_style_tag(content=(static/'styles.css').read_text())
             p.evaluate('''()=>{window.task={status:'idle',stage:'Ready'};window.cfg={model:'large-v3',device:'auto',encoder:'cpu',cpu_threads:4,ram_gib:0,preload_on_start:false,release_after_job:true};window.fetch=async(path)=>({ok:true,json:async()=>path==='/api/system'?{encoders:{libx264:{ok:true,speed:4}},presets:[],content_profiles:{}}:path.startsWith('/api/developer')?{settings:window.cfg,task:window.task,loaded:[],cores:8}:[]});}''')
             p.add_script_tag(content=(static/'app.js').read_text());p.add_script_tag(content=(static/'developer.js').read_text());p.locator('#importWorkspace').wait_for()
-            self.assertEqual(p.locator('#whisperModel option').evaluate_all('(els)=>els.map(e=>e.value)'),['large-v3','large-v3-turbo']);self.assertEqual(p.locator('#whisperModel').input_value(),'large-v3')
+            self.assertEqual(p.locator('#whisperModel option').evaluate_all('(els)=>els.map(e=>e.value)'),['large-v3','large-v3-turbo','hinglish-apex']);self.assertEqual(p.locator('#whisperModel').input_value(),'large-v3')
             p.locator('#whisperModel').select_option('large-v3-turbo');p.evaluate('window.applyDeveloperPreferences()');self.assertEqual(p.evaluate('analysisOptions().whisper_model'),'large-v3-turbo');self.assertEqual(p.locator('#transcriptPanel').count(),0)
             p.evaluate('''()=>{window.j={job_id:'abcd1234',pipeline:'ai_first',status:'ready',progress:100,title:'Talk',duration:60,message:'Review clips',clips:[],speaker:{status:'running',stage:'embeddings',percent:80,started_at:1}};renderJob(j);}''');p.locator('#speakerPanel').wait_for();self.assertTrue(p.locator('#overallTrack').is_hidden())
             p.evaluate('''()=>{j.speaker={status:'done',stage:'Speaker identification complete',percent:100,speakers:2,finished_at:5};renderJob(j);}''');p.locator('#speakerPanel').wait_for(state='hidden');self.assertIn('2 speakers',p.locator('#taskToast').inner_text());self.assertTrue(p.locator('#overallTrack').is_hidden());self.assertEqual(p.evaluate('state.currentJob.speaker.speakers'),2)

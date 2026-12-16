@@ -4,17 +4,25 @@
 
 ClipForge analyzes long-form videos, ranks promising moments, lets you approve clips in batches, and renders captioned vertical MP4s. Built with Python, FastAPI, vanilla JavaScript, Faster-Whisper, OpenCV and FFmpeg.
 
-**Version:** 4.1.5 · Windows-first · Local desktop application
+**Version:** 4.2.5 · Windows-first · Local desktop application
 
 ## Features
 
 - Local video import and authorized YouTube source retrieval, with live transfer statistics.
 - Transcript-first AI analysis: full timestamped speech recognition, automatic content classification, topic mapping, story discovery and ranking. No heatmap/audio-energy scoring in new Studio projects.
-- Batch clip selection, previews, timestamp editing, titles and hook banners.
+- Batch clip selection, previews, timestamp editing, titles and editable per-clip captions.
 - 9:16 smart crop, blurred background or split-screen layouts; word-level captions, color presets and audio normalization.
 - 720p/1080p exports, individual downloads and batch ZIP export.
 - CUDA Whisper inference where available; verified NVIDIA NVENC, Intel Quick Sync and CPU encoder selection with fallback.
 - Persistent bottom progress dock, stage-specific throughput and ETA where measurable, cancellation and automatic control locking. Video players are preserved across active render polls.
+
+## New in v4.2.5 — Roman Hinglish captions
+
+- **Hinglish Apex** is an optional Faster-Whisper model, using the Apache-2.0 CTranslate2 conversion `abhayhadez/anchor-hinglish-apex-ct2` of Oriserve's `Whisper-Hindi2Hinglish-Apex`. It is designed for Roman-script Hindi and mixed Hindi-English speech; use the upstream English decoder tag with `task=transcribe` (not translation). Existing Large-v3 and Turbo remain available for predominantly English sources. Download Apex once in Developer, then select it in Studio or save it as the default in Developer. This does not add a mandatory first-launch download or change saved model preferences.
+- Every candidate offers **Edit captions**: preview the source, type or change timed lines, remove a single line, add a new line, remove all captions, or restore automatic captions. Changes are saved separately from source transcript data; trim changes intersect saved cues with the new clip range. Render again after changes. Manual lines use authored timestamps rather than invented word timings.
+- Automatic captions are normalized to Roman letters at export; older Hindi transcripts use a lightweight approximate transliteration fallback, not a new speech-recognition pass. Unsupported scripts are excluded from caption text; the model cannot guarantee language restriction or perfect recognition. The original transcript is preserved. To use Apex on an old project, reanalyze its source using Apex or manually edit captions; existing projects are not silently retranscribed.
+- Remove top hook banner from UI and renderer (even when legacy clients request it). Clean Bold is now the default caption style; animated highlighting remains available. Caption chunk boundaries respect sentence endings and prevent simultaneous overlapping caption lines.
+- No new Python dependencies or database schema changes. Keep `.venv`, `data`, `exports` and existing model caches. Optional model download is authenticated and uses the existing transfer telemetry/resume controls. Model accuracy, native RTX inference and live Apex download have not been measured in this release.
 
 ## New in v4.1.5 — Data-aware setup and responsive UI
 
@@ -169,7 +177,7 @@ setup.bat                 Windows dependency setup
 launch.bat                Windows launcher
 publish.py                Optional authorized YouTube publishing CLI
 requirements*.txt         Core and optional dependencies
-TEST_RESULTS.txt          Recorded verification from release 4.1.5
+TEST_RESULTS.txt          Recorded verification from release 4.2.5
 CHANGELOG.md              Version history
 ```
 

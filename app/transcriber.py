@@ -11,7 +11,7 @@ from typing import Optional
 
 from app.config import get_ffmpeg_exe, DATA_DIR
 from app.models import WordTiming
-from app.dev_settings import settings, log, check_ram, check_vram, MODELS
+from app.dev_settings import settings, log, check_ram, check_vram, MODELS, MODEL_REPOS
 
 _MODEL_LOCK = threading.Lock()
 _CACHED_MODELS: dict[tuple[str, str, str], object] = {}
@@ -142,7 +142,7 @@ def _stage(label):
 def cached_model_path(model_size):
     if model_size not in MODELS: raise ValueError("Unsupported Faster-Whisper model")
     from faster_whisper.utils import download_model
-    path=Path(download_model(model_size, local_files_only=True))
+    path=Path(download_model(MODEL_REPOS[model_size] if model_size == "hinglish-apex" else model_size, local_files_only=True))
     required=("model.bin","config.json","tokenizer.json")
     missing=[name for name in required if not (path/name).is_file() or (path/name).stat().st_size==0]
     if missing: raise RuntimeError("Incomplete model cache: "+", ".join(missing))
@@ -243,7 +243,7 @@ def transcribe_clip_range(
     global _CUDA_WORKS, _CUDA_REASON
     check_cancel()
     stat=media_path.stat()
-    key=hashlib.sha256(json.dumps(['asr-v412',fast,str(media_path.resolve()),stat.st_size,stat.st_mtime_ns,model_size,round(start,3),round(end,3)]).encode()).hexdigest()
+    key=hashlib.sha256(json.dumps(['asr-v425',fast,str(media_path.resolve()),stat.st_size,stat.st_mtime_ns,model_size,round(start,3),round(end,3)]).encode()).hexdigest()
     cache=DATA_DIR/'transcripts'/f'{key}.json'
     try:
         data=json.loads(cache.read_text(encoding='utf-8'))
@@ -267,6 +267,8 @@ def transcribe_clip_range(
             progress(0,end-start,label)
             log('Faster-Whisper',f'Transcribing {end-start:.1f} seconds on {label}')
             kwargs = {"word_timestamps": True, "vad_filter": use_vad, "beam_size": 1 if fast else 5}
+            # The upstream Apex fine-tune uses the English decoder tag for Roman Hinglish, not translation.
+            if model_size == 'hinglish-apex': kwargs.update(language='en', task='transcribe', temperature=0.0)
             if use_vad: kwargs['vad_parameters']={'min_silence_duration_ms': 400}
             if fast: kwargs['condition_on_previous_text']=False
             segments, _ = model.transcribe(str(wav_path), **kwargs)

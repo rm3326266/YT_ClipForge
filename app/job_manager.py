@@ -352,6 +352,18 @@ def update_clip(job_id,clip_id,patch: ClipUpdateRequest):
         start=clip.start if patch.start is None else patch.start
         end=clip.end if patch.end is None else patch.end
         if not 0<=start<end<=job.duration or not 1<=end-start<=180: raise ValueError('Clip must be within source duration and 1–180 seconds long.')
+        overrides_changed='caption_overrides' in patch.model_fields_set
+        if overrides_changed and patch.caption_overrides is not None:
+            from app.caption_text import roman_text
+            last=start
+            for cue in patch.caption_overrides:
+                if not start<=cue.start<cue.end<=end or cue.start<last or cue.end-cue.start<.06:
+                    raise ValueError('Caption cues must be ordered, non-overlapping, at least 0.06s, and inside the clip.')
+                if not cue.word.strip() or len(cue.word)>180:
+                    raise ValueError('Caption text must contain 1–180 characters.')
+                cue.word=roman_text(cue.word)
+                if not cue.word: raise ValueError('Use Hindi or English text in captions.')
+                last=cue.end
         changed=(start,end)!=(clip.start,clip.end)
         if changed:
             clip.start,clip.end,clip.duration=start,end,end-start
@@ -365,10 +377,13 @@ def update_clip(job_id,clip_id,patch: ClipUpdateRequest):
                 clip.transcript_preview=' '.join(s['text'] for s in segs)[:420]
             else: clip.words=[]; clip.transcript_preview=''
         if (changed and clip.status==ClipStatus.accepted) or (patch.status is not None and (clip.status==ClipStatus.accepted)!=(patch.status==ClipStatus.accepted)): _invalidate_speaker(job)
+        if overrides_changed: clip.caption_overrides=patch.caption_overrides
+        elif changed and clip.caption_overrides is not None:
+            clip.caption_overrides=[cue.model_copy(update={'start':max(start,cue.start),'end':min(end,cue.end)}) for cue in clip.caption_overrides if min(end,cue.end)-max(start,cue.start)>=.06]
         for k in ('status','title_idea','hook_text'):
             v=getattr(patch,k)
             if v is not None: setattr(clip,k,v)
-        if changed or patch.hook_text is not None or patch.title_idea is not None:
+        if changed or overrides_changed or patch.hook_text is not None or patch.title_idea is not None:
             clip.render_status='idle'; clip.export_url=None; clip.export_path=None; clip.render_progress=0
         _save_job(job); return clip
 
@@ -435,10 +450,10 @@ def _run_render_worker(jid,ids,settings:RenderSettings):
                     job.message=f'Clip {i+1}/{total}: {stage}{detail}'
                     _save_job(job)
             try:
-                if settings.burn_captions and not c.words and job.use_whisper and is_whisper_available() and not asr_failed and not job.full_transcript_ready and not any(a<=c.start and c.end<=b for a,b in job.transcript_ranges):
+                if settings.burn_captions and c.caption_overrides is None and not c.words and job.use_whisper and is_whisper_available() and not asr_failed and not job.full_transcript_ready and not any(a<=c.start and c.end<=b for a,b in job.transcript_ranges):
                     stage('Transcribing clip')
                     try:
-                        transcript,words=transcribe_clip_range(Path(job.video_path),c.start,c.end,(job.whisper_model if job.whisper_model in ('large-v3','large-v3-turbo') else 'large-v3'),fast=job.analysis_mode=='fast',check_cancel=lambda:_check_cancel(jid))
+                        transcript,words=transcribe_clip_range(Path(job.video_path),c.start,c.end,(job.whisper_model if job.whisper_model in ('large-v3','large-v3-turbo','hinglish-apex') else 'large-v3'),fast=job.analysis_mode=='fast',check_cancel=lambda:_check_cancel(jid))
                         c.words=words; c.transcript_preview=transcript[:420]
                     except RenderCancelled: raise
                     except Exception as e:

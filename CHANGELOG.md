@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.2.5 — Roman Hinglish captions
+
+- Optional Oriserve Apex CTranslate2 speech model for Roman Hindi / Hinglish.
+- Persistent timed per-clip manual captions with add, edit, delete, clear, restore, and preview controls.
+- Remove top hook banner in UI and exports; normalize automatic captions to Roman script, use Clean Bold by default, and prevent overlapping caption events.
+- Preserve legacy projects, source transcripts and setup model requirements.
+
 ## 4.1.5 — Data-aware setup and responsive UI
 
 - Explicit approval per missing component; estimated remaining data and observed payload usage before proceeding.

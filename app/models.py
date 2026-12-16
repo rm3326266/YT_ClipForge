@@ -35,6 +35,8 @@ class ClipCandidate(BaseModel):
     hook_text: str = ''
     transcript_preview: str = ''
     words: list[WordTiming] = Field(default_factory=list)
+    # None = automatic; [] = explicitly no captions; nonempty = timed manual cues.
+    caption_overrides: Optional[list[WordTiming]] = None
     status: ClipStatus = ClipStatus.pending
     preview_url: Optional[str] = None
     export_path: Optional[str] = None
@@ -60,7 +62,7 @@ class AnalyzeRequest(BaseModel):
     source_resolution: Literal[480,720,1080] = 720
     analysis_mode: Literal['fast','full'] = 'fast'
     use_whisper: bool = True
-    whisper_model: Literal['large-v3','large-v3-turbo'] = 'large-v3'
+    whisper_model: Literal['large-v3','large-v3-turbo','hinglish-apex'] = 'large-v3'
     use_semantic: bool = True
     ai_discovery: bool = False
     analysis_prompt: str = Field(default="", max_length=1000)
@@ -83,6 +85,7 @@ class ClipUpdateRequest(BaseModel):
     end: Optional[float] = Field(default=None, ge=0, allow_inf_nan=False)
     title_idea: Optional[str] = Field(default=None, max_length=100)
     hook_text: Optional[str] = Field(default=None, max_length=120)
+    caption_overrides: Optional[list[WordTiming]] = Field(default=None, max_length=1000)
 
 class BatchStatusRequest(BaseModel):
     clip_ids: list[str] = Field(max_length=10000)
@@ -92,8 +95,8 @@ class RenderSettings(BaseModel):
     layout: LayoutMode = LayoutMode.auto
     filter_preset: Literal['clean_vibrant','podcast_crisp','cinematic','gaming_neon','none'] = 'clean_vibrant'
     burn_captions: bool = True
-    caption_style: Literal['hormozi','clean','minimal'] = 'hormozi'
-    show_hook_banner: bool = True
+    caption_style: Literal['hormozi','clean','minimal'] = 'clean'
+    show_hook_banner: bool = False # retained only for old API clients; never rendered
     normalize_audio: bool = True
     trim_silence: bool = False
     dynamic_crop: bool = True

@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>YT ClipForge 4.1.5 — Viral Shorts Studio</title>
-  <link rel="stylesheet" href="/static/styles.css?v=415" />
+  <title>YT ClipForge 4.2.5 — Viral Shorts Studio</title>
+  <link rel="stylesheet" href="/static/styles.css?v=425" />
 </head>
 <body>
   <nav class="studio-nav" aria-label="Workspace navigation"><div><button id="studioTab" class="btn ghost sm nav-active">Studio</button><button id="developerTab" class="btn ghost sm">Developer</button></div><span id="resourceSummary" class="hidden">Local processing</span><button id="logsToggle" class="btn ghost sm" aria-expanded="false">Live logs ▴</button></nav>
@@ -13,7 +13,7 @@
       <div class="logo">CF</div>
       <div>
         <h1>YT ClipForge</h1>
-        <p class="subtitle">SHORTS STUDIO <span class="version">4.1.5</span></p>
+        <p class="subtitle">SHORTS STUDIO <span class="version">4.2.5</span></p>
       </div>
     </div>
 
@@ -48,7 +48,7 @@
       <button id="analyzeBtn" class="btn primary">Start AI analysis</button><button id="importBtn" class="btn ghost">Import video</button><input type="file" id="localFile" accept="video/*,.mkv" hidden />
     </div>
 
-<div class="source-settings"><label>Source quality <select id="sourceResolution"><option value="480">480p</option><option value="720" selected>720p</option><option value="1080">1080p</option></select></label><label>Faster-Whisper model <select id="whisperModel"><option value="large-v3" selected>Large-v3 — Maximum quality</option><option value="large-v3-turbo">Large-v3 Turbo — Faster</option></select></label><span class="badge muted">Analysis: entire video</span><label><input id="rights" type="checkbox" /> I own or have permission to edit this source</label><div class="hidden"><select id="analysisMode"><option value="full" selected>Full</option></select><input id="semantic" type="checkbox" checked /><input id="aiDiscovery" type="checkbox" checked /><input id="speakerDiarization" type="checkbox" /><input id="speakerCount" type="number" /></div></div><section id="dropZone" class="drop-zone" tabindex="0" role="button" aria-label="Choose or drop a local video">Drop an authorized video here or <strong>choose a file</strong> · MP4, MOV, MKV, WebM, AVI, M4V · up to 8 GiB</section><details id="advancedImport"><summary>Advanced options</summary><div class="source-settings"><label><input id="customPromptEnabled" type="checkbox" /> Custom AI prompt</label><label class="prompt-field hidden" id="customPromptField">AI prompt <input id="analysisPrompt" type="text" maxlength="1000" placeholder="Find insightful or funny moments…" /></label><button id="resetPrompt" class="btn ghost sm hidden" type="button">Reset to default</button><span id="aiConfigHint" class="hub-detail"></span></div></details></section>
+<div class="source-settings"><label>Source quality <select id="sourceResolution"><option value="480">480p</option><option value="720" selected>720p</option><option value="1080">1080p</option></select></label><label>Faster-Whisper model <select id="whisperModel"><option value="large-v3" selected>Large-v3 — Maximum quality</option><option value="large-v3-turbo">Large-v3 Turbo — Faster</option><option value="hinglish-apex">Hinglish Apex — Hindi + English (Roman)</option></select></label><span class="badge muted">Analysis: entire video</span><label><input id="rights" type="checkbox" /> I own or have permission to edit this source</label><div class="hidden"><select id="analysisMode"><option value="full" selected>Full</option></select><input id="semantic" type="checkbox" checked /><input id="aiDiscovery" type="checkbox" checked /><input id="speakerDiarization" type="checkbox" /><input id="speakerCount" type="number" /></div></div><section id="dropZone" class="drop-zone" tabindex="0" role="button" aria-label="Choose or drop a local video">Drop an authorized video here or <strong>choose a file</strong> · MP4, MOV, MKV, WebM, AVI, M4V · up to 8 GiB</section><details id="advancedImport"><summary>Advanced options</summary><div class="source-settings"><label><input id="customPromptEnabled" type="checkbox" /> Custom AI prompt</label><label class="prompt-field hidden" id="customPromptField">AI prompt <input id="analysisPrompt" type="text" maxlength="1000" placeholder="Find insightful or funny moments…" /></label><button id="resetPrompt" class="btn ghost sm hidden" type="button">Reset to default</button><span id="aiConfigHint" class="hub-detail"></span></div></details></section>
       <details id="projectHub" class="panel project-hub">
         <summary>Projects &amp; Video Library <span id="hubCount" class="badge muted">Loading…</span></summary>
         <div class="hub-toolbar">
@@ -131,7 +131,7 @@
           <span>Caption Animation Style</span>
           <select id="captionStyle">
             <option value="hormozi">Hormozi Highlight (Bold Yellow Pop)</option>
-            <option value="clean">Clean Bold</option>
+            <option value="clean" selected>Clean Bold (Recommended)</option>
             <option value="minimal">Minimal Subtle</option>
           </select>
         </label>
@@ -139,11 +139,7 @@
         <div class="toggles">
           <label class="check">
             <input type="checkbox" id="burnCaptions" checked />
-            <span>Burn Word-by-Word Captions</span>
-          </label>
-          <label class="check">
-            <input type="checkbox" id="showHookBanner" checked />
-            <span>Show Top Hook Banner (3.8s)</span>
+            <span>Burn captions</span>
           </label>
           <label class="check">
             <input type="checkbox" id="normalizeAudio" checked />
@@ -187,14 +183,14 @@
         <small>Advisory model admission and audio chunk sizing, not a hard process memory limit. OS and native libraries may use additional threads.</small>
         <label class="field"><span>Faster-Whisper device</span><select id="devDevice"><option value="auto">Auto — CUDA if available</option><option value="cuda">Require NVIDIA CUDA</option><option value="cpu">CPU INT8</option></select></label>
         <label class="field"><span>Speaker processing device</span><select id="devSpeakerDevice"><option value="auto">Auto — RTX / CUDA preferred</option><option value="cuda">Require NVIDIA CUDA</option><option value="cpu">CPU only</option></select></label><label class="field"><span>Speaker no-progress timeout (seconds)</span><input id="devSpeakerTimeout" type="number" min="60" max="1800" step="30" value="300" /></label><label class="check"><input id="devSpeakerCache" type="checkbox" checked /> Cache completed speaker results</label><label class="field"><span>Video encoder preference</span><select id="devEncoder"><option value="auto">Auto — fastest tested</option><option value="nvidia">Prefer NVIDIA NVENC</option><option value="intel">Prefer Intel Quick Sync</option><option value="cpu">CPU libx264</option></select></label>
-        <label class="field"><span>Default Faster-Whisper model</span><select id="devModel"><option value="large-v3" selected>Large-v3 — Maximum quality</option><option value="large-v3-turbo">Large-v3 Turbo — Faster</option></select></label>
+        <label class="field"><span>Default Faster-Whisper model</span><select id="devModel"><option value="large-v3" selected>Large-v3 — Maximum quality</option><option value="large-v3-turbo">Large-v3 Turbo — Faster</option><option value="hinglish-apex">Hinglish Apex — Hindi + English (Roman)</option></select></label>
         <label class="check"><input type="checkbox" id="devPreload"/> Preload selected installed model at startup</label>
         <label class="check"><input type="checkbox" id="devRelease" checked/> Release model memory after jobs</label>
         <button id="devSave" class="btn primary full">Save preferences</button>
       </section>
       <section class="panel dev-panel"><h3>Hardware monitor</h3><p class="panel-sub">VRAM is checked before new GPU model allocations.</p><div id="devHardware" class="hardware-details">Not queried yet.</div><button id="devProbe" class="btn ghost full">Retest CUDA &amp; encoders</button><h4>Encoder diagnostics</h4><pre id="devEncoderErrors" class="dev-pre">—</pre></section>
       <section class="panel dev-panel dev-models" id="gpuDependencyPanel"><div class="dev-heading"><div><h3>NVIDIA GPU dependencies</h3><p class="panel-sub">Inspect CUDA runtime wheels separately from the graphics driver and NVENC.</p></div></div><div id="gpuPackages">Checking installed packages…</div><div class="gpu-actions"><button id="devRepairGpu" class="btn primary">Install / repair missing GPU packages</button><button id="devCudaTest" class="btn ghost">Test actual CUDA inference</button></div><p class="panel-sub" id="gpuRepairNote">Explicit repair installs pinned NVIDIA wheels into this Python environment. Downloads can be large. No driver changes.</p><h4>CUDA diagnostics</h4><pre id="gpuDllReport" class="dev-pre">Run Retest CUDA &amp; encoders for individual DLL checks.</pre><p class="panel-sub" id="gpuInferenceReport">Actual inference: not tested.</p></section>
-      <section class="panel dev-panel dev-models"><div class="dev-heading"><div><h3>AI model manager</h3><p class="panel-sub">Large-v3 is the only optional model download here. Turbo, Qwen and Community-1 are managed by first-launch setup.</p></div><button id="devUnload" class="btn ghost">Release loaded models</button></div><label class="field"><span>Hugging Face read token (optional for Large-v3)</span><input id="devHfToken" type="password" autocomplete="off" maxlength="256" placeholder="hf_…" /></label><small>Higher Hub rate limits for Large-v3 downloads and cache repair. <a href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener noreferrer">Create read token</a>. Not saved; cleared on submission. Existing Hugging Face login or HF_TOKEN is also supported.</small><div id="devModels">Checking local cache…</div><p class="panel-sub" id="devLoaded">Resident models: —</p><small>Faster-Whisper uses your saved device preference. Qwen is managed by Ollama; Community-1 uses an isolated worker with CUDA preferred in Auto mode. RAM/VRAM estimates are approximate. Restart ClipForge if a required model is missing.</small></section>
+      <section class="panel dev-panel dev-models"><div class="dev-heading"><div><h3>AI model manager</h3><p class="panel-sub">Large-v3 and Hinglish Apex are optional downloads here. Turbo, Qwen and Community-1 are managed by first-launch setup.</p></div><button id="devUnload" class="btn ghost">Release loaded models</button></div><label class="field"><span>Hugging Face read token (optional for Large-v3 / Hinglish Apex)</span><input id="devHfToken" type="password" autocomplete="off" maxlength="256" placeholder="hf_…" /></label><small>Higher Hub rate limits for optional transcription downloads and cache repair. <a href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener noreferrer">Create read token</a>. Not saved; cleared on submission. Existing Hugging Face login or HF_TOKEN is also supported.</small><div id="devModels">Checking local cache…</div><p class="panel-sub" id="devLoaded">Resident models: —</p><small>Faster-Whisper uses your saved device preference. Qwen is managed by Ollama; Community-1 uses an isolated worker with CUDA preferred in Auto mode. RAM/VRAM estimates are approximate. Restart ClipForge if a required model is missing.</small></section>
     </div>
   </main>
   <section id="logDrawer" class="log-drawer hidden" aria-label="Live diagnostic logs"><div class="log-head"><div><strong>Live logs</strong> <small>Read-only · local session</small></div><label><input type="checkbox" id="logFollow" checked/> Follow</label><button id="logCopy" class="btn ghost sm">Copy logs</button><button id="logClear" class="btn ghost sm">Clear view</button><button id="logClose" class="btn ghost sm">Close ▾</button></div><div id="logOutput" class="log-output" role="log" aria-live="off"></div></section>
@@ -243,8 +239,8 @@
   <div class="hub-toolbar"><strong id="speakerStage">Speaker analysis</strong><span id="speakerPercent"></span><progress id="speakerProgress" max="100" style="flex:1"></progress></div>
   <div class="hub-toolbar hub-detail"><span>Device: <b id="speakerDevice">—</b></span><span>Processed: <b id="speakerProcessed">—</b></span><span>Speed: <b id="speakerSpeed">—</b></span><span>Stage elapsed: <b id="speakerElapsed">—</b></span><span>Total runtime: <b id="speakerTotal">—</b></span><span>Stage ETA: <b id="speakerEta">—</b></span></div><small id="speakerNote" class="hub-detail"></small>
 </section><div id="taskToast" class="task-toast hidden" role="status" aria-live="polite"></div></footer>
-  <script src="/static/ui-common.js?v=415"></script>
-  <script src="/static/app.js?v=415"></script>
-  <script src="/static/developer.js?v=415"></script>
+  <script src="/static/ui-common.js?v=425"></script>
+  <script src="/static/app.js?v=425"></script>
+  <script src="/static/developer.js?v=425"></script>
 </body>
 </html>

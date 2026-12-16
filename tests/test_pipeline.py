@@ -86,7 +86,7 @@ class PipelineTests(unittest.TestCase):
             )
             content = ass_path.read_text(encoding="utf-8")
             self.assertIn("PlayResX: 1080", content)
-            self.assertIn("HookBanner", content)
+            self.assertNotIn("HookBanner", content)
             self.assertIn("WAIT", content)
 
     def test_render_short_clip_synthetic(self) -> None:
