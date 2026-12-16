@@ -38,15 +38,18 @@ def release_all():
     tr.release_models(); dia.release(); am.release_ollama()
 
 
-def _download(name, force=False):
+def _download(name, force=False, token=""):
     # No arbitrary commands or paths accepted. HF download output is read in real time.
-    cmd=[sys.executable,'-u','-c','from huggingface_hub import snapshot_download; import sys; print(snapshot_download(sys.argv[1], allow_patterns=["config.json","preprocessor_config.json","model.bin","tokenizer.json","vocabulary.*"], force_download=sys.argv[2]=="1"))',MODEL_REPOS[name],str(int(force))]
+    cmd=[sys.executable,'-u','-c','from huggingface_hub import snapshot_download; import os, sys; print(snapshot_download(sys.argv[1], token=os.environ.get("HF_TOKEN") or None, allow_patterns=["config.json","preprocessor_config.json","model.bin","tokenizer.json","vocabulary.*"], force_download=sys.argv[2]=="1"))',MODEL_REPOS[name],str(int(force))]
     env={**os.environ,'HF_HUB_DISABLE_SYMLINKS_WARNING':'1','HF_HUB_DISABLE_PROGRESS_BARS':'0','HF_HUB_ETAG_TIMEOUT':'15','HF_HUB_DOWNLOAD_TIMEOUT':'60'}
+    if token:env['HF_TOKEN']=token
+    secret=env.get('HF_TOKEN','')
+    if secret:log('Model download','Hugging Face authentication supplied for this transfer (token hidden)')
     proc=subprocess.Popen(cmd,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding='utf-8',errors='replace',bufsize=1,env=env,**quiet_process_options())
     def reader():
         for line in proc.stdout:
             line=line.strip()
-            if line: log('Model download',line)
+            if line: log('Model download',line.replace(secret,'[credential redacted]') if secret else line)
     t=threading.Thread(target=reader,daemon=True); t.start(); started=time.monotonic()
     try:
         while proc.poll() is None:
@@ -138,7 +141,7 @@ def _worker(action,name,token=""):
                 dia.release();am.download_speaker(_run_gpu_command,update,token,force=action=='refresh')
         elif action in ('download','refresh','repair'):
             if action=='repair':tr.release_models()
-            update(stage=f'Downloading {name} · see live transfer logs'); _download(name,force=action=='repair')
+            update(stage=f'Downloading {name} · see live transfer logs'); _download(name,force=action=='repair',token=token)
         elif action=='preload':
             import numpy as np
             dia.release();am.release_ollama()
@@ -195,7 +198,7 @@ def _worker(action,name,token=""):
 def start(action,name,token=''):
     allowed=('download','refresh','repair','preload','release','probe','repair_gpu','cuda_test') if name in MODELS else ('download','refresh','repair','install','preload','unload','speaker_cuda_install','speaker_cuda_repair','speaker_cuda_test') if name==am.SPEAKER else ('download','refresh','repair','install','preload','unload') if name==am.OLLAMA else ()
     if action not in allowed:raise ValueError('Invalid model operation')
-    if token and (name!=am.SPEAKER or action not in ('download','refresh')):raise ValueError('Token only accepted for speaker downloads')
+    if token and not ((name in MODELS and action in ('download','refresh','repair')) or (name==am.SPEAKER and action in ('download','refresh'))):raise ValueError('Token only accepted for Hugging Face model downloads or cache repair')
     with _LOCK:
         if busy(): raise ValueError('Developer task is already running')
         _CANCEL.clear(); update(status='running',stage=f'Preparing {action}',model=name,error='',started_at=time.time(),percent=None,action=action)

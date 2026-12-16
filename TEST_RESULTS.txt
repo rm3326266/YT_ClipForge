@@ -1,15 +1,3 @@
-YT ClipForge 4.1.3 verification
+YT ClipForge 4.1.4 verification
 
-Six first-launch tests passed (including Chromium). Updated pipeline page/API test passed separately. Python compilation and JavaScript syntax checks passed. Broad regression run stopped at timeout in synthetic FFmpeg render; 55 tests had passed before timeout, and the older root page assertion was updated and rerun successfully. Full suite not certified. Live Windows WinGet, model downloads and GPU inference not tested. Model/network operations in new tests use mocks.
-
-test_existing_all_no_download (test_first_launch.FirstLaunchTests.test_existing_all_no_download) ... ok
-test_gate_and_api_restrictions (test_first_launch.FirstLaunchTests.test_gate_and_api_restrictions) ... ok
-test_local_speaker_adoption (test_first_launch.FirstLaunchTests.test_local_speaker_adoption) ... ok
-test_only_missing_in_order (test_first_launch.FirstLaunchTests.test_only_missing_in_order) ... ok
-test_retry_after_auth_failure (test_first_launch.FirstLaunchTests.test_retry_after_auth_failure) ... ok
-test_wizard_and_model_controls (test_first_launch.FirstLaunchUI.test_wizard_and_model_controls) ... ok
-
-----------------------------------------------------------------------
-Ran 6 tests in 1.903s
-
-OK
+Targeted suite: 16 passing tests (5 new authentication tests, 6 first-launch tests, 1 Developer Chromium test, 4 model-refresh tests including Chromium). The first-launch test checks that the same token reaches Turbo and Community-1. Developer Chromium test checks submission and clearing of password input. Subprocess tests use mocked downloads and verify environment-only credentials and log redaction. Python compileall and JavaScript syntax checks passed. Live HF authentication, actual throughput, Windows and full regression suite not tested in this release.

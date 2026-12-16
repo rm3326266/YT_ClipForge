@@ -155,7 +155,7 @@ def download_speaker(run,update,token='',force=False):
     MODELS_DIR.mkdir(parents=True,exist_ok=True)
     (MODELS_DIR/'speaker-weights.ok').unlink(missing_ok=True)
     update(stage='Downloading Community-1 weights · see live logs')
-    script='from huggingface_hub import snapshot_download; import sys; snapshot_download(sys.argv[1],local_dir=sys.argv[2],force_download=sys.argv[3]=="1"); print("Model transfer complete")'
+    script='from huggingface_hub import snapshot_download; import os, sys; snapshot_download(sys.argv[1],token=os.environ.get("HF_TOKEN") or None,local_dir=sys.argv[2],force_download=sys.argv[3]=="1"); print("Model transfer complete")'
     env={**os.environ,'HF_HUB_DISABLE_SYMLINKS_WARNING':'1','HF_HUB_DOWNLOAD_TIMEOUT':'60'}
     if token:env['HF_TOKEN']=token
     run([sys.executable,'-u','-c',script,REPO,str(speaker_dir()),str(int(force))],3600,'Speaker download',env=env,cancellable=True)

@@ -13,7 +13,7 @@ from app.transcriber import is_whisper_available
 from app.hardware import available_encoders
 from pydantic import BaseModel, Field
 STATIC_DIR=Path(__file__).resolve().parent/'static'
-app=FastAPI(title='YT ClipForge',version='4.1.3')
+app=FastAPI(title='YT ClipForge',version='4.1.4')
 app.mount('/static',StaticFiles(directory=str(STATIC_DIR)),name='static')
 
 @app.middleware('http')
@@ -285,7 +285,7 @@ def developer_cancel(): return mm.cancel()
 def developer_startup():
     ds.install_library_logs()
     load_all_jobs()
-    ds.log('System','ClipForge 4.1.3 started')
+    ds.log('System','ClipForge 4.1.4 started')
     # Preloading is deferred until the required-model check completes.
 
 

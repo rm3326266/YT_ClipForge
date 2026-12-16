@@ -1,3 +1,7 @@
+# 4.1.4 — Hugging Face authentication
+
+Use the same Hugging Face read token for Turbo and Community-1 in first-launch setup. In Developer, enter an optional read token before downloading or repairing Large-v3. ClipForge clears the field upon submission and does not persist it. An existing Hugging Face login or HF_TOKEN environment variable can also be used. Authentication can raise rate limits but does not guarantee higher transfer speeds. Community-1 still needs repository access. Ollama and Qwen do not use Hugging Face credentials.
+
 # 4.1.3 — First-launch model setup
 
 On launch ClipForge checks Turbo, Ollama, Qwen2.5 3B and Community-1. If all are present it opens Studio automatically. Otherwise select Download missing models on the setup screen. Community-1 requires Hugging Face model access and a read token if the files are not already available and no Hugging Face credentials are configured. No token is needed for existing verified files. On failure, retry; completed downloads are checked and reused. After setup, Large-v3 is the only optional model download in Developer; the required models retain maintenance and preload controls. Existing projects and model caches remain unchanged. If the optional Large-v3 is not installed, Studio starts with Turbo. Subsequent sections describe historical releases.

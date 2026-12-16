@@ -4,7 +4,7 @@
 
 ClipForge analyzes long-form videos, ranks promising moments, lets you approve clips in batches, and renders captioned vertical MP4s. Built with Python, FastAPI, vanilla JavaScript, Faster-Whisper, OpenCV and FFmpeg.
 
-**Version:** 4.1.3 · Windows-first · Local desktop application
+**Version:** 4.1.4 · Windows-first · Local desktop application
 
 ## Features
 
@@ -15,6 +15,10 @@ ClipForge analyzes long-form videos, ranks promising moments, lets you approve c
 - 720p/1080p exports, individual downloads and batch ZIP export.
 - CUDA Whisper inference where available; verified NVIDIA NVENC, Intel Quick Sync and CPU encoder selection with fallback.
 - Persistent bottom progress dock, stage-specific throughput and ETA where measurable, cancellation and automatic control locking. Video players are preserved across active render polls.
+
+## New in v4.1.4 — Authenticated Hugging Face downloads
+
+A single optional read token in first-launch setup is used for both Turbo and Community-1. Developer provides an optional token for Large-v3 downloads and cache repair. Tokens are passed only to the download subprocess environment and are not saved by ClipForge. Authentication raises Hub rate limits but cannot guarantee faster transfers. Existing Hugging Face login is supported.
 
 ## New in v4.1.3 — Required-model startup setup
 
@@ -157,7 +161,7 @@ setup.bat                 Windows dependency setup
 launch.bat                Windows launcher
 publish.py                Optional authorized YouTube publishing CLI
 requirements*.txt         Core and optional dependencies
-TEST_RESULTS.txt          Recorded verification from release 4.1.3
+TEST_RESULTS.txt          Recorded verification from release 4.1.4
 CHANGELOG.md              Version history
 ```
 

@@ -49,7 +49,7 @@ def _worker(install,token):
             if current==STEPS[0]:
                 present=_cached_turbo()
                 if install and not present:
-                    _set(current,'installing');mm.update(stage='Downloading Faster-Whisper Large-v3 Turbo');mm._download(current);present=_cached_turbo()
+                    _set(current,'installing');mm.update(stage='Downloading Faster-Whisper Large-v3 Turbo');mm._download(current,token=token);present=_cached_turbo()
             elif current=='ollama':
                 present=am.ollama_tags() is not None
                 # Start existing local service even on check-only, never install without confirmation.

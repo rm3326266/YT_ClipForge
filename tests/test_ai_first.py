@@ -81,7 +81,7 @@ class AIFirstUI(unittest.TestCase):
     def test_stage_based_workspace(self):
         import shutil
         static=Path(__file__).resolve().parents[1]/'app'/'static'
-        html=(static/'index.html').read_text().replace('<script src="/static/app.js?v=413"></script>','').replace('<script src="/static/developer.js?v=413"></script>','').replace('<link rel="stylesheet" href="/static/styles.css?v=413" />','')
+        html=(static/'index.html').read_text().replace('<script src="/static/app.js?v=414"></script>','').replace('<script src="/static/developer.js?v=414"></script>','').replace('<link rel="stylesheet" href="/static/styles.css?v=414" />','')
         with sync_playwright() as pw:
             browser=pw.chromium.launch(headless=True,executable_path=shutil.which('chromium') or None,args=['--no-sandbox']);page=browser.new_page(viewport={'width':1380,'height':880});page.set_default_timeout(5000);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
             page.set_content(html);page.add_style_tag(content=(static/'styles.css').read_text())

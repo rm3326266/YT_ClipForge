@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.1.4 — Authenticated Hugging Face downloads
+
+- Forward the first-launch read token to both Turbo and Community-1.
+- Add optional masked token for Large-v3 download and repair in Developer.
+- Keep credentials out of command arguments, saved settings and logs.
+
 ## 4.1.3 — First-launch model provisioning
 
 - Add required-model setup gate with cache-aware checks, ordered downloads and retry.
