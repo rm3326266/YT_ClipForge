@@ -78,5 +78,5 @@ def smoke(name):
 
 if __name__ == '__main__':
     if len(sys.argv) != 3 or sys.argv[1] != '--smoke':
-        raise SystemExit('Usage: python -m app.gpu_dependencies --smoke large-v3')
+        raise SystemExit('Usage: python -m app.gpu_dependencies --smoke hinglish-apex')
     smoke(sys.argv[2])

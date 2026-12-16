@@ -4,7 +4,7 @@ from app.dev_settings import log, settings, MODEL_REPOS
 from app import download_telemetry as dt
 import threading, time
 
-STEPS=('large-v3-turbo','ollama',am.OLLAMA,am.SPEAKER)
+STEPS=('hinglish-apex','ollama',am.OLLAMA)
 _LOCK=threading.RLock()
 _STATE={'status':'idle','steps':{k:'pending' for k in STEPS},'error':'','plans':{},'usage':{},'last_transfer':{},'next':None}
 _TOKEN='' # only in process memory, never returned through API or saved
@@ -24,8 +24,8 @@ def _set(key,value):
     with _LOCK:_STATE['steps'][key]=value
 
 
-def _cached_turbo():
-    try:tr.cached_model_path('large-v3-turbo');return True
+def _cached_apex():
+    try:tr.cached_model_path('hinglish-apex');return True
     except Exception:return False
 
 
@@ -49,7 +49,7 @@ def _speaker_ready():
 
 
 def _present(key,start_service=False):
-    if key==STEPS[0]:return _cached_turbo()
+    if key==STEPS[0]:return _cached_apex()
     if key=='ollama':
         if am.ollama_tags() is not None:return True
         if start_service and am.ollama_exe():
@@ -60,13 +60,12 @@ def _present(key,start_service=False):
         present=_qwen_ready()
         if present:_mark_qwen()
         return present
-    return _speaker_ready()
+    return False
 
 
 def _estimate(key,token):
     try:
         if key==STEPS[0]:return dt.hf_estimate(MODEL_REPOS[key],token=token or None)
-        if key==am.SPEAKER:return dt.hf_estimate(am.REPO,str(am.speaker_dir()),token or None)
         if key==am.OLLAMA:return dt.qwen_estimate()
     except Exception:pass # metadata is optional; never display fake bytes or expose auth errors
     return {'remaining_bytes':None,'total_bytes':None,'note':'Size unavailable until provider reports it.'}
@@ -109,12 +108,9 @@ def _worker(install,token,approved=None):
             _set(current,'installing');mm.update(model=current,stage=f'Preparing {current}',started_at=time.time(),transfer={},percent=None)
             started=True
             if current==STEPS[0]:
-                mm.update(stage='Downloading Faster-Whisper Large-v3 Turbo');mm._download(current,token=token)
+                mm.update(stage='Downloading Hinglish Apex');mm._download(current,token=token)
             elif current=='ollama':am.ensure_ollama(mm._run_gpu_command,mm.update)
             elif current==am.OLLAMA:am.pull_ollama(mm._run_gpu_command,mm.update)
-            else:
-                if not am.speaker_runtime_ready():am.install_speaker(mm._run_gpu_command,mm.update)
-                if not _speaker_ready():am.download_speaker(mm._run_gpu_command,mm.update,token)
             if mm._CANCEL.is_set():raise InterruptedError('Download paused; retry to reuse cached files.')
             if not _present(current):raise RuntimeError(f'{current} could not be verified. Retry setup.')
             _record(current);started=False;_set(current,'ready');mm.update(transfer={},percent=None)
@@ -130,13 +126,12 @@ def _worker(install,token,approved=None):
             try:
                 name=settings().model
                 try:tr.cached_model_path(name)
-                except Exception:name='large-v3-turbo'
+                except Exception:name='hinglish-apex'
                 mm.start('preload',name)
             except ValueError:pass
     except Exception as exc:
         if started:_record(current)
         detail=str(exc).replace(token,'[credential redacted]') if token else str(exc)
-        if current==am.SPEAKER and not isinstance(exc,InterruptedError):detail+=' — accept Community-1 terms and supply a valid Hugging Face read token if needed.'
         if current:_set(current,'missing')
         paused=isinstance(exc,InterruptedError)
         log('First launch',detail,'INFO' if paused else 'ERROR')

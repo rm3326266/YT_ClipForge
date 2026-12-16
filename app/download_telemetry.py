@@ -59,11 +59,17 @@ def qwen_estimate():
     return dict(total_bytes=total,remaining_bytes=total-cached,files_total=len(sizes),files_done=done,note='Registry estimate; Ollama may reuse additional cached layers.')
 
 
-def hf_transfer(repo,force=False,local_dir=None):
+def hf_transfer(repo,force=False,local_dir=None,repair_plan=None):
     from huggingface_hub import hf_hub_download
     from tqdm.auto import tqdm
     token=os.environ.get('HF_TOKEN') or None
-    revision,files=hf_manifest(repo,local_dir,token,force)
+    if repair_plan is None:
+        revision,files=hf_manifest(repo,local_dir,token,force)
+        selective={}
+    else:
+        revision=repair_plan["revision"]
+        files=[(f["name"],f["size"],False) for f in repair_plan["files"]]
+        selective={f["name"]:f.get("force",False) for f in repair_plan["files"]}
     known=all(s is not None for _,s,_ in files)
     total=sum(s for _,s,_ in files) if known else None
     done_bytes=0; transferred=0; done_files=0; started=time.monotonic(); last=0
@@ -94,10 +100,12 @@ def hf_transfer(repo,force=False,local_dir=None):
                 except InterruptedError:
                     report(True);raise
                 super().update(n);current_bytes=max(0,current_bytes+int(n));transferred+=max(0,int(n));report()
-        opts=dict(repo_id=repo,filename=name,revision=revision,local_dir=local_dir,token=token,force_download=force)
+        opts=dict(repo_id=repo,filename=name,revision=revision,local_dir=local_dir,token=token,force_download=force or selective.get(name,False))
         if supports:opts['tqdm_class']=Progress
         path=hf_hub_download(**opts)
         actual=Path(path).stat().st_size
+        if size is not None and actual!=size:
+            raise RuntimeError(f"Model file size verification failed: {name} ({actual} / {size} bytes). Retry the download.")
         # When a provider/library lacks byte callbacks do not invent wire bytes.
         done_bytes+=actual;current_bytes=0;done_files+=1;report(True);cancelled()
     emit(total_bytes=total,available_bytes=done_bytes,remaining_bytes=0,transferred_bytes=transferred if supports else None,files_done=done_files,files_total=len(files),elapsed=time.monotonic()-started,phase='verifying')
@@ -132,6 +140,9 @@ def main():
     try:
         mode=sys.argv[1]
         if mode=='hf':hf_transfer(sys.argv[2],sys.argv[3]=='1',sys.argv[4] if len(sys.argv)>4 else None)
+        elif mode=='hf-repair':
+            plan=json.loads(Path(sys.argv[3]).read_text(encoding='utf-8'))
+            hf_transfer(sys.argv[2],local_dir=sys.argv[4] if len(sys.argv)>4 else None,repair_plan=plan)
         elif mode=='ollama':ollama_transfer(sys.argv[2])
         else:raise ValueError('Unsupported transfer')
     except InterruptedError as exc:

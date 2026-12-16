@@ -77,14 +77,8 @@ async function initSystem() {
   try {
     const sys = await api("/api/system");
     state.system = sys;
-    const qualityModel=document.querySelector('#whisperModel option[value="large-v3"]');
-    if(sys.large_v3_installed!==undefined){
-      qualityModel.textContent=sys.large_v3_installed?'Large-v3 — Maximum quality':'Large-v3 — Download in Developer';
-      qualityModel.disabled=!sys.large_v3_installed;
-      if(!sys.large_v3_installed&&document.getElementById('whisperModel').value==='large-v3')document.getElementById('whisperModel').value='large-v3-turbo';
-    }
-    const apexOption=document.querySelector('#whisperModel option[value="hinglish-apex"]');
-    if(sys.hinglish_apex_installed!==undefined){apexOption.disabled=!sys.hinglish_apex_installed;apexOption.textContent=sys.hinglish_apex_installed?'Hinglish Apex — Hindi + English (Roman)':'Hinglish Apex — Download in Developer';if(!sys.hinglish_apex_installed&&document.getElementById('whisperModel').value==='hinglish-apex')document.getElementById('whisperModel').value=sys.large_v3_installed?'large-v3':'large-v3-turbo';}
+    const turbo=document.querySelector('#whisperModel option[value="large-v3-turbo"]');
+    if(sys.turbo_installed!==undefined){turbo.disabled=!sys.turbo_installed;turbo.textContent=sys.turbo_installed?'Large-v3 Turbo — Faster':'Large-v3 Turbo — Download in Developer';if(!sys.turbo_installed&&document.getElementById('whisperModel').value==='large-v3-turbo')document.getElementById('whisperModel').value='hinglish-apex';}
     document.getElementById("aiConfigHint").textContent = `Ollama: ${sys.semantic_model || "not configured"} · Speaker model: ${sys.diarization_configured ? "configured" : "not configured"}`;
     const encoders=sys.encoders || {};
     const available=Object.entries(encoders).filter(([,v])=>v.ok).sort((a,b)=>b[1].speed-a[1].speed);
@@ -105,6 +99,7 @@ async function initSystem() {
     }
     if(window.applyDeveloperPreferences)window.applyDeveloperPreferences();
     applyPerformance();
+    sourceControls();
   } catch (err) {
     console.error(err);
   }
@@ -192,9 +187,9 @@ function sourceControls(){
 
   document.getElementById("finalizeClips").disabled=running||!clips.some(c=>c.status==="accepted");
   document.getElementById("backReview").disabled=running;
-  document.getElementById("finalSpeakers").disabled=running||!clips.some(c=>c.status==="accepted");
-  document.getElementById("finalSpeakerCount").disabled=running;
-  document.getElementById("finalSpeakerNote").textContent=job?.speaker?.error||(job?.speaker?.status==="done"?`${job.speaker.speakers??0} speakers identified. Results saved.`:job?.speaker?.stage)||"Optional; skip directly to rendering if speaker labels are not needed.";
+  document.getElementById("finalSpeakers").disabled=state.system?.diarization_configured===false||running||!clips.some(c=>c.status==="accepted");
+  document.getElementById("finalSpeakerCount").disabled=running||state.system?.diarization_configured===false;
+  document.getElementById("finalSpeakerNote").textContent=job?.speaker?.error||(job?.speaker?.status==="done"?`${job.speaker.speakers??0} speakers identified. Results saved.`:job?.speaker?.stage)||(state.system?.diarization_configured===false?"Optional: download Community-1 in Developer to identify speakers, or render now.":"Optional; skip directly to rendering if speaker labels are not needed.");
   document.getElementById("emptyState").classList.toggle("hidden",!running||hasClips);
   document.getElementById("cancelBtn").classList.toggle("hidden",!isBusy()&&!state.upload);
   document.getElementById("topicPanel").classList.toggle("hidden",!review||!job?.topics?.length);

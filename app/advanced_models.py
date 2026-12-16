@@ -32,12 +32,15 @@ def speaker_runtime_ready():
 
 def speaker_ready_path(path):
     p=Path(path)
-    return (p/'config.yaml').is_file() and all(any(f.is_file() and f.stat().st_size>0 for f in (p/name).glob('*')) for name in ('embedding','segmentation','plda'))
+    required=('config.yaml','embedding/pytorch_model.bin','segmentation/pytorch_model.bin','plda/plda.npz','plda/xvec_transform.npz')
+    try:return all((p/f).is_file() and (p/f).stat().st_size>0 for f in required)
+    except OSError:return False
 
 def speaker_path():
     external=os.getenv('CLIPFORGE_DIARIZATION_MODEL','').strip()
     if external: return external if Path(external).exists() else ''
-    return str(speaker_dir()) if speaker_ready_path(speaker_dir()) and speaker_runtime_ready() and (MODELS_DIR/'speaker-weights.ok').is_file() else ''
+    # Adopt complete weights from previous versions even if their marker is absent.
+    return str(speaker_dir()) if speaker_ready_path(speaker_dir()) and speaker_runtime_ready() else ''
 
 def request(endpoint,body=None,timeout=3):
     data=None if body is None else json.dumps(body).encode()
@@ -65,8 +68,10 @@ def ollama_exe():
 def inventory():
     tags=ollama_tags(); exe=ollama_exe(); installed=any(x.get('name',x.get('model'))==OLLAMA for x in tags or [])
     runtime=speaker_runtime_ready()
+    weights=speaker_ready_path(speaker_dir())
+    partial=not weights and any(speaker_dir().rglob('*.incomplete'))
     return [dict(model=OLLAMA,kind='ollama',installed=installed,runtime=tags is not None or bool(exe),online=tags is not None,install_supported=os.name=='nt' and bool(shutil.which('winget')),detail='Local AI discovery / semantic review · '+('service running' if tags is not None else 'service stopped or unavailable')),
-            dict(model=SPEAKER,kind='speaker',installed=bool(speaker_path()),runtime=runtime,install_supported=True,detail='Speaker diarization · shared .venv · separate inference process')]
+            dict(model=SPEAKER,kind='speaker',installed=bool(speaker_path()),weights_cached=weights,partial=partial,runtime=runtime,install_supported=True,detail='Speaker diarization · shared .venv · separate inference process')]
 
 def ensure_ollama(run,update,repair=False):
     exe=ollama_exe(); online=ollama_tags() is not None

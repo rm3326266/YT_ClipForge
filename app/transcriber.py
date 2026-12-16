@@ -139,14 +139,51 @@ def _stage(label):
     if cb: cb(label)
 
 
+def _missing_model_files(path):
+    required=("model.bin", "config.json", "tokenizer.json")
+    missing=[]
+    for name in required:
+        try:
+            file=path/name
+            if not file.is_file() or file.stat().st_size==0:missing.append(name)
+        except OSError:missing.append(name)
+    return missing
+
+
 def cached_model_path(model_size):
+    """Resolve a complete local CT2 snapshot, including commit-pinned downloads.
+
+    The transfer worker downloads individual files by commit SHA. Hugging Face
+    need not create refs/main for that operation, so a branch-only lookup can
+    fail even when every required model file has already been downloaded.
+    Keep inference strictly local; never trigger implicit downloads here.
+    """
     if model_size not in MODELS: raise ValueError("Unsupported Faster-Whisper model")
-    from faster_whisper.utils import download_model
-    path=Path(download_model(MODEL_REPOS[model_size] if model_size == "hinglish-apex" else model_size, local_files_only=True))
-    required=("model.bin","config.json","tokenizer.json")
-    missing=[name for name in required if not (path/name).is_file() or (path/name).stat().st_size==0]
-    if missing: raise RuntimeError("Incomplete model cache: "+", ".join(missing))
-    return str(path)
+    from huggingface_hub import constants
+    repo=MODEL_REPOS[model_size]
+    storage=Path(constants.HF_HUB_CACHE)/('models--'+repo.replace('/','--'))
+    snapshots=storage/'snapshots'
+    candidates=[]
+    try:
+        revision=(storage/'refs'/'main').read_text(encoding='utf-8').strip()
+        if revision and Path(revision).name==revision and revision not in ('.','..'):
+            candidates.append(snapshots/revision)
+    except (OSError,UnicodeError):pass
+    try:
+        folders=[p for p in snapshots.iterdir() if p.is_dir()]
+        candidates.extend(sorted(folders,key=lambda p:p.stat().st_mtime,reverse=True))
+    except OSError:pass
+    for path in dict.fromkeys(candidates):
+        if not _missing_model_files(path):return str(path)
+    # Compatibility with a cache created through an older Faster-Whisper alias.
+    try:
+        from faster_whisper.utils import download_model
+        path=Path(download_model(repo if model_size=='hinglish-apex' else model_size,local_files_only=True))
+        if not _missing_model_files(path):return str(path)
+    except Exception:pass
+    raise RuntimeError(f'No complete local {model_size} model snapshot found. '
+                       'Use Developer download (or first-launch setup for Apex) to resume missing files. '
+                       'Cached files are retained.')
 
 
 def _release_locked(keep=None):
@@ -171,7 +208,7 @@ def loaded_models():
     return [dict(model=k[0],device=k[1],compute_type=k[2]) for k in list(_CACHED_MODELS)]
 
 
-def _get_whisper_model(model_size: str = "large-v3"):
+def _get_whisper_model(model_size: str = "hinglish-apex"):
     global _CUDA_WORKS, _CUDA_REASON
     cfg=settings()
     with _MODEL_LOCK:
@@ -236,7 +273,7 @@ def transcribe_clip_range(
     media_path: Path,
     start: float,
     end: float,
-    model_size: str = "large-v3",
+    model_size: str = "hinglish-apex",
     *, fast: bool = False, progress=lambda done,total,device: None, check_cancel=lambda: None,
 ) -> tuple[str, list[WordTiming]]:
     """Transcribe [start, end] from media_path with word-level timestamps."""

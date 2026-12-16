@@ -4,7 +4,7 @@
 
 ClipForge analyzes long-form videos, ranks promising moments, lets you approve clips in batches, and renders captioned vertical MP4s. Built with Python, FastAPI, vanilla JavaScript, Faster-Whisper, OpenCV and FFmpeg.
 
-**Version:** 4.2.5 · Windows-first · Local desktop application
+**Version:** 4.2.7 · Windows-first · Local desktop application
 
 ## Features
 
@@ -15,6 +15,19 @@ ClipForge analyzes long-form videos, ranks promising moments, lets you approve c
 - 720p/1080p exports, individual downloads and batch ZIP export.
 - CUDA Whisper inference where available; verified NVIDIA NVENC, Intel Quick Sync and CPU encoder selection with fallback.
 - Persistent bottom progress dock, stage-specific throughput and ETA where measurable, cancellation and automatic control locking. Video players are preserved across active render polls.
+
+## New in v4.2.7 — Model manager simplification
+
+- First launch now requires Hinglish Apex, Ollama and Qwen2.5 3B only. Checks skip already installed components; each missing download still requires confirmation.
+- Apex is the default model. Large-v3 Turbo and Community-1 are optional Developer downloads. Standard Large-v3 is retired; its cached weights are left untouched. Saved legacy Large-v3 preferences migrate to Apex; explicit Turbo preferences remain usable when Turbo is installed.
+- Community-1 is not required for clip discovery or rendering. `setup.bat` still installs its dependencies in the main virtual environment, and the optional weights are downloaded separately. Run setup if the runtime is missing; use speaker CUDA diagnostics in the hardware panel.
+- The model manager shows contextual Download, Preload, Unload and Verify cache controls. Global refresh is read-only. Verify uses provider metadata and checksums where available; no model payload is requested. A damaged-file repair estimate appears before user confirmation. Repair requests only damaged/missing files; healthy caches trigger no download. Qwen repair uses local layer checksums where the Ollama model store is accessible, quarantines confirmed corrupt blobs before pulling replacement layers, and preserves healthy layers.
+- Keep `.venv`, `data`, `exports` and all existing model caches. No new package requirements or database schema changes. The older release notes below are historical; their model choices and setup steps are superseded.
+
+## Historical: v4.2.6 — Model cache hotfix
+
+- Recognize complete local Faster-Whisper snapshots downloaded by commit hash even if the default branch reference is missing. Keep offline inference and existing model files.
+- Reject incomplete snapshots and incorrect downloaded file sizes. Retry normal Download rather than Repair to reuse cached files.
 
 ## New in v4.2.5 — Roman Hinglish captions
 
@@ -110,7 +123,7 @@ For an existing installation, back up the project, close the app, and copy the u
 ## Workflow
 
 1. Confirm source rights and import a video or enter an authorized source URL.
-2. Complete required-model setup on launch; optionally download Large-v3 in Developer and save resource preferences. In Studio, choose source quality and start AI analysis.
+2. Complete required-model setup on launch; optionally download Turbo or Community-1 in Developer and save resource preferences. In Studio, choose source quality and start AI analysis.
 3. Review the topic map and accept suggested clips; adjust timestamps as needed, then click Finalize accepted clips.
 4. Optionally identify speakers on accepted clips, then choose editing preset, layout, captions and resolution. Encoder preference is in Developer.
 5. Render and export the approved Shorts. Monitor progress in the bottom dock.
@@ -119,7 +132,7 @@ AI scores are model judgments, not probabilities of virality. Old Fast mode is r
 
 ## Developer control center (3.4)
 
-Open **Developer** to download optional Large-v3 explicitly, inspect the local cache, choose CPU worker threads, a RAM budget, the transcription device and video encoder preference, and save settings. The Studio header displays the saved configuration. The RAM budget is an advisory admission check and bounds audio chunk size, not a process-wide hard limit; FFmpeg and native libraries can use additional resources. Available RAM is checked before loading. NVIDIA VRAM estimates are advisory; actual CUDA initialization determines whether the model fits. Auto can fall back to CPU; Require NVIDIA reports an error instead.
+Open **Developer** to download optional Turbo or Community-1 explicitly, inspect the local cache, choose CPU worker threads, a RAM budget, the transcription device and video encoder preference, and save settings. The Studio header displays the saved configuration. The RAM budget is an advisory admission check and bounds audio chunk size, not a process-wide hard limit; FFmpeg and native libraries can use additional resources. Available RAM is checked before loading. NVIDIA VRAM estimates are advisory; actual CUDA initialization determines whether the model fits. Auto can fall back to CPU; Require NVIDIA reports an error instead.
 
 Use **Preload / warm up** to load an installed model and execute a short synthetic inference before analyzing. Optionally enable startup preloading. Switching models releases the previous model; enabling release after jobs (default) frees resident model weights after each job. Disable that setting to keep a selected model hot across jobs. Native CUDA runtime/context allocations may persist until process exit. Model downloads are explicit child processes with cancellation and a one-hour limit; native model initialization cannot be interrupted mid-call. Model download totals may be unknown; the dock shows an indeterminate bar and Live logs show library-reported transfer output.
 
@@ -150,7 +163,7 @@ Verify actual inference, not just library detection:
 .venv\Scripts\python.exe -c "from app.transcriber import _get_whisper_model; import numpy as np; m,d=_get_whisper_model('large-v3'); print('Device:',d); s,i=m.transcribe(np.zeros(160000,dtype=np.float32),language='en',vad_filter=False,beam_size=1); list(s); print('Inference finished')"
 ```
 
-`Device: cuda` plus successful inference confirms the synthetic test. Download Large-v3 in Developer before running this test. Analysis never intentionally downloads model weights. CPU fallback is available. NVENC requires a functioning driver-provided encoding library; installing Python CUDA packages does not repair a missing NVENC DLL. Intel QSV is an alternative when available. See [Faster-Whisper](https://github.com/SYSTRAN/faster-whisper) for runtime requirements.
+`Device: cuda` plus successful inference confirms the synthetic test. Ensure Apex or optional Turbo is cached before running this test. Analysis never intentionally downloads model weights. CPU fallback is available. NVENC requires a functioning driver-provided encoding library; installing Python CUDA packages does not repair a missing NVENC DLL. Intel QSV is an alternative when available. See [Faster-Whisper](https://github.com/SYSTRAN/faster-whisper) for runtime requirements.
 
 ## 3.5.0 — Persistent workspace
 
@@ -177,7 +190,7 @@ setup.bat                 Windows dependency setup
 launch.bat                Windows launcher
 publish.py                Optional authorized YouTube publishing CLI
 requirements*.txt         Core and optional dependencies
-TEST_RESULTS.txt          Recorded verification from release 4.2.5
+TEST_RESULTS.txt          Recorded verification from release 4.2.7
 CHANGELOG.md              Version history
 ```
 

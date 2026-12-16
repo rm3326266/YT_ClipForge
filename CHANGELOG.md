@@ -1,5 +1,18 @@
 # Changelog
 
+## 4.2.7 — Model management
+
+- Require Apex, Ollama and Qwen at startup; default to Apex. Make Turbo and Community-1 optional; retire standard Large-v3 without deleting caches.
+- Group model controls by required/optional and display actions by installed/loaded state. Move speaker CUDA test to hardware diagnostics.
+- Add read-only verification and selective repair with estimated bytes and confirmation, including Qwen blob checksum checks.
+- Keep setup.bat responsible for dependencies and preserve existing project data.
+
+## 4.2.6 — Local model cache hotfix
+
+- Resolve complete commit-pinned Faster-Whisper snapshots without requiring a cached `main` branch reference.
+- Use the configured repository for local cache discovery; retain legacy alias compatibility.
+- Check file sizes against the download manifest and report missing snapshots clearly without triggering implicit network downloads.
+
 ## 4.2.5 — Roman Hinglish captions
 
 - Optional Oriserve Apex CTranslate2 speech model for Roman Hindi / Hinglish.

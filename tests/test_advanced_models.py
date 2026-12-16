@@ -15,7 +15,8 @@ class AdvancedModelsTests(unittest.TestCase):
                 (p/k).mkdir();(p/k/'weights').write_text('weights')
             am.speaker_runtime_marker().write_text(json.dumps({'python':sys.executable,'variant':'cpu'}))
             self.assertEqual(am.speaker_path(),'') # incomplete/failed download never advertised as ready
-            (Path(d)/'speaker-weights.ok').touch();self.assertEqual(am.speaker_path(),str(p))
+            for filename in ('embedding/pytorch_model.bin','segmentation/pytorch_model.bin','plda/plda.npz','plda/xvec_transform.npz'):(p/filename).write_text('weights')
+            self.assertEqual(am.speaker_path(),str(p))
             self.assertTrue(TestClient(app).get('/api/developer/ai-config').json()['diarization_configured'])
     def test_install_shared_environment(self):
         with tempfile.TemporaryDirectory() as d,patch.object(am,'MODELS_DIR',Path(d)),patch.object(am,'speaker_probe',side_effect=[False,False,True]):

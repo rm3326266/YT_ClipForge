@@ -7,7 +7,7 @@ from app.dev_settings import settings, log, MODELS, MODEL_REPOS, memory_info, gp
 from app.process_utils import quiet_process_options
 from app import transcriber as tr
 from app import gpu_dependencies as gd
-from app import advanced_models as am, diarization as dia
+from app import advanced_models as am, diarization as dia, cache_repair as cr
 
 _LOCK=threading.RLock()
 _TASK={'status':'idle','stage':'Ready','model':'','error':'','started_at':None,'percent':None}
@@ -22,12 +22,20 @@ def busy(): return task()['status']=='running'
 def update(**kw):
     with _LOCK: _TASK.update(kw)
 
+def _partial_hf_cache(name):
+    try:
+        from huggingface_hub import constants
+        root=Path(constants.HF_HUB_CACHE)/('models--'+MODEL_REPOS[name].replace('/','--'))
+        return any((root/'blobs').glob('*.incomplete')) or any(p.is_file() for p in (root/'snapshots').glob('*/*'))
+    except (OSError,ImportError):return False
+
+
 def inventory():
     rows=[]
     for name in MODELS:
         try: tr.cached_model_path(name); installed=True
         except Exception: installed=False
-        rows.append(dict(model=name,installed=installed,estimated_vram_mib=VRAM_EST[name],estimated_ram_gib=RAM_EST[name]))
+        rows.append(dict(model=name,installed=installed,partial=not installed and _partial_hf_cache(name),estimated_vram_mib=VRAM_EST[name],estimated_ram_gib=RAM_EST[name]))
     return rows + am.inventory()
 
 def status():
@@ -130,9 +138,51 @@ def _repair_gpu():
     log('GPU repair','Runtime checks passed. Run CUDA inference test to verify actual GPU operation.')
 
 
+def _verify_or_repair(action,name,token):
+    update(stage=f'Verifying {name} files and checksums')
+    plan=cr.plan(name,token or None)
+    update(repair_plan=plan)
+    if plan['healthy'] is True:
+        return 'Model cache is healthy. No download required.'
+    if plan['healthy'] is None:
+        return plan.get('note','Full integrity verification unavailable.')
+    if action=='verify':
+        size=plan['remaining_bytes']
+        return f"{len(plan['files'])} missing or damaged files; estimated repair: {size/1e6:.1f} MB" if size is not None else 'Missing or damaged files; repair size unavailable.'
+    release_all()
+    if name==am.OLLAMA:
+        # Quarantine only checksum-confirmed damaged local blobs after approval.
+        # Retain originals for recovery; shared healthy layers are untouched.
+        cr.quarantine_qwen(plan)
+        am.ensure_ollama(_run_gpu_command,update)
+        am.pull_ollama(_run_gpu_command,update)
+    else:
+        repo=am.REPO if name==am.SPEAKER else MODEL_REPOS[name]
+        env={**os.environ,'HF_HUB_DISABLE_SYMLINKS_WARNING':'1','HF_HUB_DISABLE_XET':'1','HF_HUB_DOWNLOAD_TIMEOUT':'60'}
+        if token:env['HF_TOKEN']=token
+        with tempfile.TemporaryDirectory(prefix='clipforge-repair-') as tmp:
+            manifest=Path(tmp)/'repair.json';manifest.write_text(json.dumps(plan),encoding='utf-8')
+            cmd=[sys.executable,'-u','-m','app.download_telemetry','hf-repair',repo,str(manifest)]
+            if name==am.SPEAKER:cmd.append(str(am.speaker_dir()))
+            update(stage=f'Repairing {len(plan["files"])} files')
+            _run_gpu_command(cmd,3600,'Model repair',env=env,cancellable=True)
+        if name==am.SPEAKER and am.speaker_ready_path(am.speaker_dir()):
+            (am.MODELS_DIR/'speaker-weights.ok').write_text('ok',encoding='utf-8')
+    verified=cr.plan(name,token or None)
+    update(repair_plan=verified)
+    if verified['healthy'] is False:raise RuntimeError('Repair finished but some files could not be verified.')
+    return 'Model repair complete.'
+
+
 def _worker(action,name,token=""):
     try:
         log('Models',f'{action}: {name}')
+        if action in ('verify','repair'):
+            result=_verify_or_repair(action,name,token)
+            update(status='done',stage=result,percent=100)
+            log('Models',result);return
+        if action=='refresh':
+            inventory();update(status='done',stage='Local cache inventory refreshed. No downloads.',percent=100);return
         if name==am.OLLAMA and action in ('install','repair','download','refresh','preload','unload'):
             if action=='unload':am.release_ollama(am.OLLAMA,strict=True)
             elif action in ('install','repair'):am.ensure_ollama(_run_gpu_command,update,repair=action=='repair')
@@ -154,10 +204,11 @@ def _worker(action,name,token=""):
             elif action in ('install','repair'):
                 dia.release();tr.release_models();am.release_ollama();am.install_speaker(_run_gpu_command,update,repair=action=='repair')
             else:
-                dia.release();am.download_speaker(_run_gpu_command,update,token,force=action=='refresh')
+                if not am.speaker_runtime_ready():raise RuntimeError('Community-1 dependencies are missing. Close ClipForge and run setup.bat first.')
+                dia.release();am.download_speaker(_run_gpu_command,update,token,force=False)
         elif action in ('download','refresh','repair'):
             if action=='repair':tr.release_models()
-            update(stage=f'Downloading {name} · see live transfer logs'); _download(name,force=action=='repair',token=token)
+            update(stage=f'Downloading {name} · see live transfer logs'); _download(name,force=False,token=token)
         elif action=='preload':
             import numpy as np
             dia.release();am.release_ollama()
@@ -179,6 +230,8 @@ def _worker(action,name,token=""):
                     update(stage='Warming up CPU fallback'); warm(model)
                 log('Models',f'Warm-up successful on {device}')
             finally: tr._STAGE.callback=None
+        elif action=='unload':
+            tr.release_models()
         elif action=='release':
             update(stage='Releasing loaded models'); release_all()
         elif action=='repair_gpu':
@@ -212,12 +265,12 @@ def _worker(action,name,token=""):
         log('Models',detail,'ERROR')
 
 def start(action,name,token=''):
-    allowed=('download','refresh','repair','preload','release','probe','repair_gpu','cuda_test') if name in MODELS else ('download','refresh','repair','install','preload','unload','speaker_cuda_install','speaker_cuda_repair','speaker_cuda_test') if name==am.SPEAKER else ('download','refresh','repair','install','preload','unload') if name==am.OLLAMA else ()
+    allowed=('download','refresh','verify','repair','preload','unload','release','probe','repair_gpu','cuda_test') if name in MODELS else ('download','refresh','verify','repair','install','preload','unload','speaker_cuda_install','speaker_cuda_repair','speaker_cuda_test') if name==am.SPEAKER else ('download','refresh','verify','repair','install','preload','unload') if name==am.OLLAMA else ()
     if action not in allowed:raise ValueError('Invalid model operation')
-    if token and not ((name in MODELS and action in ('download','refresh','repair')) or (name==am.SPEAKER and action in ('download','refresh'))):raise ValueError('Token only accepted for Hugging Face model downloads or cache repair')
+    if token and not ((name in MODELS or name==am.SPEAKER) and action in ('download','refresh','verify','repair')):raise ValueError('Token only accepted for Hugging Face model downloads or cache repair')
     with _LOCK:
         if busy(): raise ValueError('Developer task is already running')
-        _CANCEL.clear(); update(status='running',stage=f'Preparing {action}',model=name,error='',started_at=time.time(),percent=None,action=action,transfer={},can_cancel=False)
+        _CANCEL.clear(); update(status='running',stage=f'Preparing {action}',model=name,error='',started_at=time.time(),percent=None,action=action,transfer={},repair_plan=None,can_cancel=False)
         threading.Thread(target=_worker,args=(action,name,token),daemon=True).start()
         return task()
 

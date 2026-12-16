@@ -1,7 +1,15 @@
-YT ClipForge 4.2.5 verification
+YT ClipForge 4.2.7 — verification report
 
-59 targeted tests passed in 10.964 seconds (final broad run).
-Five new caption tests: mocked Apex inference configuration, Roman text and banner removal, persisted manual edits / delete / restore and trim, real FFmpeg manual and caption-free rendering, Chromium manual editor.
-Existing regression coverage: model selection/cache, authentication, setup transfer/cancel/resume, responsive zoom, SQLite projects, AI-first discovery, speaker processing, transfer metrics, subtitle generation.
-Python compileall and node --check for all frontend scripts passed.
-Complete regression suite, live Apex download, native GPU inference, real Hinglish audio accuracy and Windows WebView behavior were not verified.
+Full unittest discovery: 120 tests passed in 44.147 seconds.
+After the final partial-cache inventory and contextual-button changes:
+21 targeted tests passed in 5.210 seconds (model manager, first launch,
+advanced models and browser controls).
+Earlier focused suite: 47 tests passed in 11.050 seconds.
+Python AST parsing and JavaScript node --check passed.
+
+Real synthetic FFmpeg rendering (including four-clip batch) and Chromium
+browser tests passed. Model download, repair, CUDA selection and provider
+responses are tested with local fixtures/mocks. Actual Hugging Face/Ollama
+transfers, physical RTX inference, Windows setup and WebView DPI behavior
+were not tested. Provider metadata is required for HF checksum verification;
+Qwen blob verification requires access to the actual local Ollama store.

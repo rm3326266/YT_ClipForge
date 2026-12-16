@@ -328,6 +328,7 @@ def start_speaker(jid,num_speakers=None):
         if not job or not job.authorized or not job.video_path or not Path(job.video_path).is_file() or not store().transcript(jid): raise ValueError('An authorized source and saved transcript are required.')
         if job.status not in ('ready','done','partial'): raise JobConflict('Finish clip discovery first.')
         if job.pipeline=='ai_first' and not any(c.status==ClipStatus.accepted for c in job.clips): raise ValueError('Accept and finalize clips before identifying speakers.')
+        if not am.speaker_path(): raise ValueError('Community-1 is optional. Download it in Developer before identifying speakers.')
         job.num_speakers=num_speakers; job.speaker_diarization=True; job.speaker={'status':'pending','stage':'Starting speaker identification'}
         _SPEAKER_CANCEL[jid]=threading.Event(); _save_job(job)
         threading.Thread(target=_run_speaker_worker,args=(jid,),daemon=True).start(); return job
@@ -453,7 +454,7 @@ def _run_render_worker(jid,ids,settings:RenderSettings):
                 if settings.burn_captions and c.caption_overrides is None and not c.words and job.use_whisper and is_whisper_available() and not asr_failed and not job.full_transcript_ready and not any(a<=c.start and c.end<=b for a,b in job.transcript_ranges):
                     stage('Transcribing clip')
                     try:
-                        transcript,words=transcribe_clip_range(Path(job.video_path),c.start,c.end,(job.whisper_model if job.whisper_model in ('large-v3','large-v3-turbo','hinglish-apex') else 'large-v3'),fast=job.analysis_mode=='fast',check_cancel=lambda:_check_cancel(jid))
+                        transcript,words=transcribe_clip_range(Path(job.video_path),c.start,c.end,(job.whisper_model if job.whisper_model in ('large-v3-turbo','hinglish-apex') else 'hinglish-apex'),fast=job.analysis_mode=='fast',check_cancel=lambda:_check_cancel(jid))
                         c.words=words; c.transcript_preview=transcript[:420]
                     except RenderCancelled: raise
                     except Exception as e:

@@ -13,7 +13,7 @@ from app.transcriber import is_whisper_available
 from app.hardware import available_encoders
 from pydantic import BaseModel, Field
 STATIC_DIR=Path(__file__).resolve().parent/'static'
-app=FastAPI(title='YT ClipForge',version='4.2.5')
+app=FastAPI(title='YT ClipForge',version='4.2.7')
 app.mount('/static',StaticFiles(directory=str(STATIC_DIR)),name='static')
 
 @app.middleware('http')
@@ -99,8 +99,8 @@ def first_launch_cancel():
     return mm.cancel()
 
 
-def _large_v3_present():
-    try:tr.cached_model_path('large-v3');return True
+def _turbo_present():
+    try:tr.cached_model_path('large-v3-turbo');return True
     except Exception:return False
 
 def _apex_present():
@@ -112,7 +112,7 @@ def system_info():
     try: exe=get_ffmpeg_exe(); ok=True
     except Exception: exe=''; ok=False
     encoders=available_encoders(exe) if ok else {}
-    return dict(hinglish_apex_installed=_apex_present(),large_v3_installed=_large_v3_present(),encoders=encoders,has_gpu=has_nvidia_gpu(),has_nvenc=encoders.get('h264_nvenc',{}).get('ok',False),ffmpeg_ok=ok,whisper_available=is_whisper_available(),semantic_model=am.ollama_model(),diarization_configured=bool(am.speaker_path()),presets=[dict(key=p.key,label=p.label,description=p.description) for p in FILTER_PRESETS.values()],content_profiles=CONTENT_PROFILES)
+    return dict(hinglish_apex_installed=_apex_present(),turbo_installed=_turbo_present(),encoders=encoders,has_gpu=has_nvidia_gpu(),has_nvenc=encoders.get('h264_nvenc',{}).get('ok',False),ffmpeg_ok=ok,whisper_available=is_whisper_available(),semantic_model=am.ollama_model(),diarization_configured=bool(am.speaker_path()),presets=[dict(key=p.key,label=p.label,description=p.description) for p in FILTER_PRESETS.values()],content_profiles=CONTENT_PROFILES)
 
 @app.get('/api/jobs')
 def list_jobs(): return [j.model_dump() for j in load_all_jobs()[:15]]
@@ -284,14 +284,14 @@ def developer_settings(req:ds.DeveloperSettings):
     return req.model_dump()
 
 class ModelAction(BaseModel):
-    action: Literal['download','refresh','repair','install','preload','unload','release','probe','repair_gpu','cuda_test','speaker_cuda_install','speaker_cuda_repair','speaker_cuda_test']
-    model: Literal['large-v3','large-v3-turbo','hinglish-apex','qwen2.5:3b','community-1']
+    action: Literal['download','refresh','repair','install','preload','unload','release','probe','repair_gpu','cuda_test','speaker_cuda_install','speaker_cuda_repair','speaker_cuda_test','verify']
+    model: Literal['large-v3-turbo','hinglish-apex','qwen2.5:3b','community-1']
     token: str = Field(default='',max_length=256,repr=False)
 
 @app.post('/api/developer/action')
 def developer_action(req:ModelAction):
-    if req.model not in ('large-v3','hinglish-apex') and (req.action in ('download','refresh') or (req.model=='large-v3-turbo' and req.action=='repair')):
-        raise ValueError('Required model weights are managed by first-launch setup. Only optional Large-v3 and Hinglish Apex can be downloaded in Developer.')
+    if req.action=='download' and req.model not in ('large-v3-turbo','community-1'):
+        raise ValueError('Required models are managed by first-launch setup. Use Verify & repair for an installed model.')
     with _JOBS_LOCK:
         ensure_idle(); return mm.start(req.action,req.model,req.token)
 
@@ -302,7 +302,7 @@ def developer_cancel(): return mm.cancel()
 def developer_startup():
     ds.install_library_logs()
     load_all_jobs()
-    ds.log('System','ClipForge 4.2.5 started')
+    ds.log('System','ClipForge 4.2.7 started')
     # Preloading is deferred until the required-model check completes.
 
 
