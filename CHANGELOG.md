@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.1.3 — First-launch model provisioning
+
+- Add required-model setup gate with cache-aware checks, ordered downloads and retry.
+- Recognize existing Ollama/Qwen and Community-1 installations; retain credentials only for the download request.
+- Move required model weight downloads out of Developer; retain optional Large-v3 and runtime controls.
+- Select Turbo when optional Large-v3 is absent; preserve prior settings and startup preload preference.
+
 ## 4.1.2 — Large-model transcription and active-only progress
 
 - Faster-Whisper Large-v3 and Large-v3 Turbo only; default Large-v3, per-source override in Studio.

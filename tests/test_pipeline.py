@@ -157,7 +157,9 @@ class PipelineTests(unittest.TestCase):
         self.assertGreaterEqual(len(data["presets"]), 4)
         jobs = list_jobs()
         self.assertIsInstance(jobs, list)
-        html_resp = index()
+        from unittest.mock import patch
+        with patch("app.server.fl.maybe_start"), patch("app.server.fl.ready", return_value=False):
+            html_resp = index()
         self.assertEqual(html_resp.status_code, 200)
         self.assertIn(b"YT ClipForge", html_resp.body)
         route_paths = {getattr(r, "path", "") for r in app.routes}

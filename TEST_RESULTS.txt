@@ -1,96 +1,15 @@
-YT ClipForge v4.1.2 verification
-Linux test environment; Windows CUDA inference and real model downloads were not executed. Browser tests use mocked APIs. FFmpeg rendering exercised with synthetic media.
+YT ClipForge 4.1.3 verification
 
-test_model_controls_and_token (test_advanced_model_ui.AdvancedModelUI.test_model_controls_and_token) ... ok
-test_download_token_only_in_environment (test_advanced_models.AdvancedModelsTests.test_download_token_only_in_environment) ... ok
-test_install_shared_environment (test_advanced_models.AdvancedModelsTests.test_install_shared_environment) ... ok
-test_ollama_download_and_preload (test_advanced_models.AdvancedModelsTests.test_ollama_download_and_preload) ... ok
-test_persistent_configuration (test_advanced_models.AdvancedModelsTests.test_persistent_configuration) ... ok
-test_release_all (test_advanced_models.AdvancedModelsTests.test_release_all) ... ok
-test_speaker_service_protocol (test_advanced_models.AdvancedModelsTests.test_speaker_service_protocol) ... ok
-test_worker_routes_and_validation (test_advanced_models.AdvancedModelsTests.test_worker_routes_and_validation) ... ok
-test_ai_only_worker_and_transcript_persisted (test_ai_first.AIFirstTests.test_ai_only_worker_and_transcript_persisted) ... ok
-test_failed_batches_keep_successful_candidates (test_ai_first.AIFirstTests.test_failed_batches_keep_successful_candidates) ... ok
-test_mandatory_full_transcription_and_no_auto_speakers (test_ai_first.AIFirstTests.test_mandatory_full_transcription_and_no_auto_speakers) ... ok
-test_no_fixed_candidate_limit_and_cached_batches (test_ai_first.AIFirstTests.test_no_fixed_candidate_limit_and_cached_batches) ... ok
-test_selected_audio_remapping_and_cache (test_ai_first.AIFirstTests.test_selected_audio_remapping_and_cache) ... ok
-test_stage_based_workspace (test_ai_first.AIFirstUI.test_stage_based_workspace) ... ok
-test_audio_stream_real_and_cancel (test_analysis_speed.AnalysisSpeedTests.test_audio_stream_real_and_cancel) ... ok
-test_cuda_inference_failure_cpu_retry_fast_beam (test_analysis_speed.AnalysisSpeedTests.test_cuda_inference_failure_cpu_retry_fast_beam) ... ok
-test_cuda_runtime_probe (test_analysis_speed.AnalysisSpeedTests.test_cuda_runtime_probe) ... ok
-test_fast_shortlist_vs_full (test_analysis_speed.AnalysisSpeedTests.test_fast_shortlist_vs_full) ... ok
-test_range_merge_and_progress (test_analysis_speed.AnalysisSpeedTests.test_range_merge_and_progress) ... ok
-test_job_lifecycle (test_dashboard.DashboardTest.test_job_lifecycle) ... ok
-test_busy_maintenance_blocks_settings (test_developer.DeveloperTests.test_busy_maintenance_blocks_settings) ... ok
-test_load_offline_switch_and_release (test_developer.DeveloperTests.test_load_offline_switch_and_release) ... ok
-test_logs_redacted_and_incremental (test_developer.DeveloperTests.test_logs_redacted_and_incremental) ... ok
-test_missing_model_does_not_implicitly_download (test_developer.DeveloperTests.test_missing_model_does_not_implicitly_download) ... ok
-test_preload_warmup (test_developer.DeveloperTests.test_preload_warmup) ... ok
-test_ram_budget (test_developer.DeveloperTests.test_ram_budget) ... ok
-test_settings_persist_and_validate (test_developer.DeveloperTests.test_settings_persist_and_validate) ... ok
-test_vram_admission (test_developer.DeveloperTests.test_vram_admission) ... ok
-test_tabs_logs_and_model_task (test_developer_ui.DeveloperUITest.test_tabs_logs_and_model_task) ... ok
-test_inference_success_and_failure (test_gpu_dependencies.GPUManagerTests.test_inference_success_and_failure) ... ok
-test_inventory_and_targeted_commands (test_gpu_dependencies.GPUManagerTests.test_inventory_and_targeted_commands) ... ok
-test_recursive_dll_search (test_gpu_dependencies.GPUManagerTests.test_recursive_dll_search) ... ok
-test_repair_no_arbitrary_command_api (test_gpu_dependencies.GPUManagerTests.test_repair_no_arbitrary_command_api) ... ok
-test_repair_only_missing (test_gpu_dependencies.GPUManagerTests.test_repair_only_missing) ... ok
-test_discovery_full_mode (test_intelligence.IntelligenceTest.test_discovery_full_mode) ... ok
-test_discovery_uses_validated_ids (test_intelligence.IntelligenceTest.test_discovery_uses_validated_ids) ... ok
-test_retired_transcript_api_and_internal_persistence (test_intelligence.IntelligenceTest.test_retired_transcript_api_and_internal_persistence) ... ok
-test_speaker_word_assignment (test_intelligence.IntelligenceTest.test_speaker_word_assignment) ... ok
-test_worker_discovery_and_speaker_persistence (test_intelligence.IntelligenceTest.test_worker_discovery_and_speaker_persistence) ... ok
-test_inventory_and_download_repository (test_model_refresh_412.ModelRefreshTests.test_inventory_and_download_repository) ... ok
-test_migrate_preferences_without_reset (test_model_refresh_412.ModelRefreshTests.test_migrate_preferences_without_reset) ... ok
-test_only_two_models_and_default (test_model_refresh_412.ModelRefreshTests.test_only_two_models_and_default) ... ok
-test_source_selection_and_completed_speaker_cleanup (test_model_refresh_412.ModelRefreshUI.test_source_selection_and_completed_speaker_cleanup) ... ok
-test_actual_probe_rejects_advertised_but_broken_gpu (test_performance.PerformanceTests.test_actual_probe_rejects_advertised_but_broken_gpu) ... ok
-test_failed_encoder_is_not_retried (test_performance.PerformanceTests.test_failed_encoder_is_not_retried) ... ok
-test_fast_720p_all_layouts_and_stage_reporting (test_performance.PerformanceTests.test_fast_720p_all_layouts_and_stage_reporting) ... ok
-test_persistent_transcript_cache (test_performance.PerformanceTests.test_persistent_transcript_cache) ... ok
-test_sample_face_cache (test_performance.PerformanceTests.test_sample_face_cache) ... ok
-test_api_system_and_jobs (test_pipeline.PipelineTests.test_api_system_and_jobs) ... ok
-test_ass_subtitle_generation (test_pipeline.PipelineTests.test_ass_subtitle_generation) ... ok
-test_render_short_clip_synthetic (test_pipeline.PipelineTests.test_render_short_clip_synthetic) ... ok
-test_scorer_with_heatmap_and_energy (test_pipeline.PipelineTests.test_scorer_with_heatmap_and_energy) ... ok
-test_scorer_without_heatmap (test_pipeline.PipelineTests.test_scorer_without_heatmap) ... ok
-test_four_clip_real_batch (test_reliability.ReliabilityTests.test_four_clip_real_batch) ... ok
-test_interrupted_recovery (test_reliability.ReliabilityTests.test_interrupted_recovery) ... ok
-test_invalid_requests (test_reliability.ReliabilityTests.test_invalid_requests) ... ok
-test_local_import (test_reliability.ReliabilityTests.test_local_import) ... ok
-test_no_forced_high_score_and_no_large_overlap (test_reliability.ReliabilityTests.test_no_forced_high_score_and_no_large_overlap) ... ok
-test_render_total_failure (test_reliability.ReliabilityTests.test_render_total_failure) ... ok
-test_batch_uses_main_venv (test_shared_speaker_setup.SharedSpeakerSetup.test_batch_uses_main_venv) ... ok
-test_existing_torch_only_installs_missing_speaker_deps (test_shared_speaker_setup.SharedSpeakerSetup.test_existing_torch_only_installs_missing_speaker_deps) ... ok
-test_explicit_repair_reinstalls (test_shared_speaker_setup.SharedSpeakerSetup.test_explicit_repair_reinstalls) ... ok
-test_failed_validation_does_not_mark_ready (test_shared_speaker_setup.SharedSpeakerSetup.test_failed_validation_does_not_mark_ready) ... ok
-test_fresh_install_and_repeat (test_shared_speaker_setup.SharedSpeakerSetup.test_fresh_install_and_repeat) ... ok
-test_legacy_marker_not_trusted_weights_preserved (test_shared_speaker_setup.SharedSpeakerSetup.test_legacy_marker_not_trusted_weights_preserved) ... ok
-test_setup_routes_to_same_installer (test_shared_speaker_setup.SharedSpeakerSetup.test_setup_routes_to_same_installer) ... Community-1 dependencies ready. Existing model weights are unchanged.
-Community-1 setup failed: failed
-ok
-test_auto_device_uses_cuda_and_forced_mode_fails (test_speaker_upgrade.SpeakerUpgrade.test_auto_device_uses_cuda_and_forced_mode_fails) ... CUDA unavailable; CPU fallback: CUDA-enabled PyTorch or NVIDIA driver unavailable
-ok
-test_cache_hit_and_speaker_count_invalidation (test_speaker_upgrade.SpeakerUpgrade.test_cache_hit_and_speaker_count_invalidation) ... ok
-test_cuda_install_uses_shared_pytorch_and_probe (test_speaker_upgrade.SpeakerUpgrade.test_cuda_install_uses_shared_pytorch_and_probe) ... ok
-test_default_prompt_applies_to_blank (test_speaker_upgrade.SpeakerUpgrade.test_default_prompt_applies_to_blank) ... ok
-test_no_progress_timeout (test_speaker_upgrade.SpeakerUpgrade.test_no_progress_timeout) ... ok
-test_progress_published_before_worker_and_skip_preserves_transcript (test_speaker_upgrade.SpeakerUpgrade.test_progress_published_before_worker_and_skip_preserves_transcript) ... ok
-test_restart_recovery_keeps_ready_job (test_speaker_upgrade.SpeakerUpgrade.test_restart_recovery_keeps_ready_job) ... ok
-test_independent_speaker_panel_and_optional_prompt (test_speaker_upgrade.SpeakerUpgradeUI.test_independent_speaker_panel_and_optional_prompt) ... ok
-test_download_hooks_end_to_end_simulated (test_transfer.TransferTests.test_download_hooks_end_to_end_simulated) ... ok
-test_exact_and_estimated_transfer (test_transfer.TransferTests.test_exact_and_estimated_transfer) ... ok
-test_missing_metadata_and_invalid_numbers (test_transfer.TransferTests.test_missing_metadata_and_invalid_numbers) ... ok
-test_old_job_schema (test_transfer.TransferTests.test_old_job_schema) ... ok
-test_resolution_cap (test_transfer.TransferTests.test_resolution_cap) ... ok
-test_legacy_migration_idempotent_and_preserved (test_workspace.WorkspaceTests.test_legacy_migration_idempotent_and_preserved) ... ok
-test_library_deduplicates_source_and_reports_missing (test_workspace.WorkspaceTests.test_library_deduplicates_source_and_reports_missing) ... ok
-test_no_fifteen_project_limit (test_workspace.WorkspaceTests.test_no_fifteen_project_limit) ... ok
-test_project_status_and_rename_persist (test_workspace.WorkspaceTests.test_project_status_and_rename_persist) ... ok
-test_restart_recovery_and_no_new_json (test_workspace.WorkspaceTests.test_restart_recovery_and_no_new_json) ... ok
-test_reuse_creates_independent_project_without_transfer (test_workspace.WorkspaceTests.test_reuse_creates_independent_project_without_transfer) ... ok
+Six first-launch tests passed (including Chromium). Updated pipeline page/API test passed separately. Python compilation and JavaScript syntax checks passed. Broad regression run stopped at timeout in synthetic FFmpeg render; 55 tests had passed before timeout, and the older root page assertion was updated and rerun successfully. Full suite not certified. Live Windows WinGet, model downloads and GPU inference not tested. Model/network operations in new tests use mocks.
+
+test_existing_all_no_download (test_first_launch.FirstLaunchTests.test_existing_all_no_download) ... ok
+test_gate_and_api_restrictions (test_first_launch.FirstLaunchTests.test_gate_and_api_restrictions) ... ok
+test_local_speaker_adoption (test_first_launch.FirstLaunchTests.test_local_speaker_adoption) ... ok
+test_only_missing_in_order (test_first_launch.FirstLaunchTests.test_only_missing_in_order) ... ok
+test_retry_after_auth_failure (test_first_launch.FirstLaunchTests.test_retry_after_auth_failure) ... ok
+test_wizard_and_model_controls (test_first_launch.FirstLaunchUI.test_wizard_and_model_controls) ... ok
 
 ----------------------------------------------------------------------
-Ran 85 tests in 35.077s
+Ran 6 tests in 1.903s
 
 OK

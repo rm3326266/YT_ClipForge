@@ -8,12 +8,12 @@ from fastapi.staticfiles import StaticFiles
 from app.config import CONTENT_PROFILES, EXPORTS_DIR, DOWNLOADS_DIR, FILTER_PRESETS, get_ffmpeg_exe, has_nvidia_gpu, has_nvenc
 from app.job_manager import batch_update_status, create_analysis_job, get_job, load_all_jobs, start_render_job, update_clip, cancel_job, create_bundle, JobConflict, _JOBS_LOCK, _save_job, _editable, write_metadata, store, skip_speaker, start_speaker
 from app.models import AnalyzeRequest, BatchStatusRequest, ClipUpdateRequest, RenderRequest
-from app import advanced_models as am
+from app import advanced_models as am, first_launch as fl
 from app.transcriber import is_whisper_available
 from app.hardware import available_encoders
 from pydantic import BaseModel, Field
 STATIC_DIR=Path(__file__).resolve().parent/'static'
-app=FastAPI(title='YT ClipForge',version='4.1.2')
+app=FastAPI(title='YT ClipForge',version='4.1.3')
 app.mount('/static',StaticFiles(directory=str(STATIC_DIR)),name='static')
 
 @app.middleware('http')
@@ -66,14 +66,42 @@ def _stream_file_range(path:Path,request:Request,media_type='video/mp4'):
     return StreamingResponse(chunks(),status_code=status,media_type=media_type,headers=headers)
 
 @app.get('/',response_class=HTMLResponse)
-def index(): return HTMLResponse((STATIC_DIR/'index.html').read_text(encoding='utf-8'))
+def index():
+    fl.maybe_start()
+    page='index.html' if fl.ready() else 'setup.html'
+    return HTMLResponse((STATIC_DIR/page).read_text(encoding='utf-8'),headers={'Cache-Control':'no-store'})
+
+@app.get('/api/first-launch')
+def first_launch_status():
+    fl.maybe_start()
+    return fl.state()
+
+class FirstLaunchRequest(BaseModel):
+    token: str = Field(default='',max_length=256,repr=False)
+
+@app.post('/api/first-launch/install')
+def first_launch_install(req:FirstLaunchRequest):
+    with _JOBS_LOCK:
+        ensure_idle()
+        return fl.start(install=True,token=req.token)
+
+@app.post('/api/first-launch/check')
+def first_launch_check():
+    with _JOBS_LOCK:
+        ensure_idle()
+        return fl.start()
+
+
+def _large_v3_present():
+    try:tr.cached_model_path('large-v3');return True
+    except Exception:return False
 
 @app.get('/api/system')
 def system_info():
     try: exe=get_ffmpeg_exe(); ok=True
     except Exception: exe=''; ok=False
     encoders=available_encoders(exe) if ok else {}
-    return dict(encoders=encoders,has_gpu=has_nvidia_gpu(),has_nvenc=encoders.get('h264_nvenc',{}).get('ok',False),ffmpeg_ok=ok,whisper_available=is_whisper_available(),semantic_model=am.ollama_model(),diarization_configured=bool(am.speaker_path()),presets=[dict(key=p.key,label=p.label,description=p.description) for p in FILTER_PRESETS.values()],content_profiles=CONTENT_PROFILES)
+    return dict(large_v3_installed=_large_v3_present(),encoders=encoders,has_gpu=has_nvidia_gpu(),has_nvenc=encoders.get('h264_nvenc',{}).get('ok',False),ffmpeg_ok=ok,whisper_available=is_whisper_available(),semantic_model=am.ollama_model(),diarization_configured=bool(am.speaker_path()),presets=[dict(key=p.key,label=p.label,description=p.description) for p in FILTER_PRESETS.values()],content_profiles=CONTENT_PROFILES)
 
 @app.get('/api/jobs')
 def list_jobs(): return [j.model_dump() for j in load_all_jobs()[:15]]
@@ -245,6 +273,8 @@ class ModelAction(BaseModel):
 
 @app.post('/api/developer/action')
 def developer_action(req:ModelAction):
+    if req.model!='large-v3' and (req.action in ('download','refresh') or (req.model=='large-v3-turbo' and req.action=='repair')):
+        raise ValueError('Required model weights are managed by first-launch setup. Only Large-v3 can be downloaded in Developer.')
     with _JOBS_LOCK:
         ensure_idle(); return mm.start(req.action,req.model,req.token)
 
@@ -255,15 +285,13 @@ def developer_cancel(): return mm.cancel()
 def developer_startup():
     ds.install_library_logs()
     load_all_jobs()
-    ds.log('System','ClipForge 4.1.2 started')
-    cfg=ds.settings()
-    if cfg.preload_on_start:
-        with _JOBS_LOCK: mm.start('preload',cfg.model)
+    ds.log('System','ClipForge 4.1.3 started')
+    # Preloading is deferred until the required-model check completes.
 
 
 def preflight_model(req):
     if not req.authorized or not req.use_whisper: return
-    if req.pipeline=='ai_first' and not am.ollama_model(): raise ValueError('Download Qwen in Developer → AI model manager before starting AI analysis.')
+    if req.pipeline=='ai_first' and not am.ollama_model(): raise ValueError('Qwen is not configured. Restart ClipForge to run required-model setup.')
     try: tr.cached_model_path(req.whisper_model)
     except Exception as exc:
         ds.log('Faster-Whisper',f'Model cache unavailable: {req.whisper_model}','WARNING')

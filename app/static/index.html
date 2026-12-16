@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>YT ClipForge 4.1.2 — Viral Shorts Studio</title>
-  <link rel="stylesheet" href="/static/styles.css?v=412" />
+  <title>YT ClipForge 4.1.3 — Viral Shorts Studio</title>
+  <link rel="stylesheet" href="/static/styles.css?v=413" />
 </head>
 <body>
   <nav class="studio-nav" aria-label="Workspace navigation"><div><button id="studioTab" class="btn ghost sm nav-active">Studio</button><button id="developerTab" class="btn ghost sm">Developer</button></div><span id="resourceSummary" class="hidden">Local processing</span><button id="logsToggle" class="btn ghost sm" aria-expanded="false">Live logs ▴</button></nav>
@@ -13,7 +13,7 @@
       <div class="logo">CF</div>
       <div>
         <h1>YT ClipForge</h1>
-        <p class="subtitle">SHORTS STUDIO <span class="version">4.1.2</span></p>
+        <p class="subtitle">SHORTS STUDIO <span class="version">4.1.3</span></p>
       </div>
     </div>
 
@@ -194,7 +194,7 @@
       </section>
       <section class="panel dev-panel"><h3>Hardware monitor</h3><p class="panel-sub">VRAM is checked before new GPU model allocations.</p><div id="devHardware" class="hardware-details">Not queried yet.</div><button id="devProbe" class="btn ghost full">Retest CUDA &amp; encoders</button><h4>Encoder diagnostics</h4><pre id="devEncoderErrors" class="dev-pre">—</pre></section>
       <section class="panel dev-panel dev-models" id="gpuDependencyPanel"><div class="dev-heading"><div><h3>NVIDIA GPU dependencies</h3><p class="panel-sub">Inspect CUDA runtime wheels separately from the graphics driver and NVENC.</p></div></div><div id="gpuPackages">Checking installed packages…</div><div class="gpu-actions"><button id="devRepairGpu" class="btn primary">Install / repair missing GPU packages</button><button id="devCudaTest" class="btn ghost">Test actual CUDA inference</button></div><p class="panel-sub" id="gpuRepairNote">Explicit repair installs pinned NVIDIA wheels into this Python environment. Downloads can be large. No driver changes.</p><h4>CUDA diagnostics</h4><pre id="gpuDllReport" class="dev-pre">Run Retest CUDA &amp; encoders for individual DLL checks.</pre><p class="panel-sub" id="gpuInferenceReport">Actual inference: not tested.</p></section>
-      <section class="panel dev-panel dev-models"><div class="dev-heading"><div><h3>AI model manager</h3><p class="panel-sub">Community-1 dependencies are installed by setup.bat in .venv. Download model weights here once; analysis loads installed models offline.</p></div><button id="devUnload" class="btn ghost">Release loaded models</button></div><div class="ai-access"><label class="field"><span>Community-1 Hugging Face read token (optional if already authenticated)</span><input id="speakerToken" type="password" autocomplete="off" placeholder="hf_… (used only for this download)" /></label><small>One-time access: accept the <a href="https://huggingface.co/pyannote/speaker-diarization-community-1" target="_blank" rel="noopener noreferrer">model terms</a> and create a <a href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener noreferrer">read token</a>. ClipForge does not save this token. Downloads and package installation may be large.</small></div><div id="devModels">Checking local cache…</div><p class="panel-sub" id="devLoaded">Resident models: —</p><small>Faster-Whisper uses your saved device preference. Qwen is managed by Ollama; Community-1 uses an isolated worker with CUDA preferred in Auto mode. RAM/VRAM estimates are approximate. Refresh reuses valid cached files except Community-1, where refresh re-downloads weights.</small></section>
+      <section class="panel dev-panel dev-models"><div class="dev-heading"><div><h3>AI model manager</h3><p class="panel-sub">Large-v3 is the only optional model download here. Turbo, Qwen and Community-1 are managed by first-launch setup.</p></div><button id="devUnload" class="btn ghost">Release loaded models</button></div><div id="devModels">Checking local cache…</div><p class="panel-sub" id="devLoaded">Resident models: —</p><small>Faster-Whisper uses your saved device preference. Qwen is managed by Ollama; Community-1 uses an isolated worker with CUDA preferred in Auto mode. RAM/VRAM estimates are approximate. Restart ClipForge if a required model is missing.</small></section>
     </div>
   </main>
   <section id="logDrawer" class="log-drawer hidden" aria-label="Live diagnostic logs"><div class="log-head"><div><strong>Live logs</strong> <small>Read-only · local session</small></div><label><input type="checkbox" id="logFollow" checked/> Follow</label><button id="logCopy" class="btn ghost sm">Copy logs</button><button id="logClear" class="btn ghost sm">Clear view</button><button id="logClose" class="btn ghost sm">Close ▾</button></div><div id="logOutput" class="log-output" role="log" aria-live="off"></div></section>
@@ -243,7 +243,7 @@
   <div class="hub-toolbar"><strong id="speakerStage">Speaker analysis</strong><span id="speakerPercent"></span><progress id="speakerProgress" max="100" style="flex:1"></progress></div>
   <div class="hub-toolbar hub-detail"><span>Device: <b id="speakerDevice">—</b></span><span>Processed: <b id="speakerProcessed">—</b></span><span>Speed: <b id="speakerSpeed">—</b></span><span>Stage elapsed: <b id="speakerElapsed">—</b></span><span>Total runtime: <b id="speakerTotal">—</b></span><span>Stage ETA: <b id="speakerEta">—</b></span></div><small id="speakerNote" class="hub-detail"></small>
 </section><div id="taskToast" class="task-toast hidden" role="status" aria-live="polite"></div></footer>
-  <script src="/static/app.js?v=412"></script>
-  <script src="/static/developer.js?v=412"></script>
+  <script src="/static/app.js?v=413"></script>
+  <script src="/static/developer.js?v=413"></script>
 </body>
 </html>

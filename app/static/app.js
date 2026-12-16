@@ -78,6 +78,12 @@ async function initSystem() {
   try {
     const sys = await api("/api/system");
     state.system = sys;
+    const qualityModel=document.querySelector('#whisperModel option[value="large-v3"]');
+    if(sys.large_v3_installed!==undefined){
+      qualityModel.textContent=sys.large_v3_installed?'Large-v3 — Maximum quality':'Large-v3 — Download in Developer';
+      qualityModel.disabled=!sys.large_v3_installed;
+      if(!sys.large_v3_installed&&document.getElementById('whisperModel').value==='large-v3')document.getElementById('whisperModel').value='large-v3-turbo';
+    }
     document.getElementById("aiConfigHint").textContent = `Ollama: ${sys.semantic_model || "not configured"} · Speaker model: ${sys.diarization_configured ? "configured" : "not configured"}`;
     const encoders=sys.encoders || {};
     const available=Object.entries(encoders).filter(([,v])=>v.ok).sort((a,b)=>b[1].speed-a[1].speed);

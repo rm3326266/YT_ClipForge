@@ -4,7 +4,7 @@
 
 ClipForge analyzes long-form videos, ranks promising moments, lets you approve clips in batches, and renders captioned vertical MP4s. Built with Python, FastAPI, vanilla JavaScript, Faster-Whisper, OpenCV and FFmpeg.
 
-**Version:** 4.1.2 · Windows-first · Local desktop application
+**Version:** 4.1.3 · Windows-first · Local desktop application
 
 ## Features
 
@@ -16,7 +16,15 @@ ClipForge analyzes long-form videos, ranks promising moments, lets you approve c
 - CUDA Whisper inference where available; verified NVIDIA NVENC, Intel Quick Sync and CPU encoder selection with fallback.
 - Persistent bottom progress dock, stage-specific throughput and ETA where measurable, cancellation and automatic control locking. Video players are preserved across active render polls.
 
-## New in v4.1.2 — Streamlined transcription and progress lifecycle
+## New in v4.1.3 — Required-model startup setup
+
+- First launch checks the local Faster-Whisper Large-v3 Turbo cache, Ollama runtime/service, Qwen2.5 3B tag, and Community-1 weights/runtime. If all are present, Studio opens without downloading anything.
+- Otherwise a dedicated setup screen offers **Download missing models**. The order is Turbo, Ollama, Qwen, Community-1. Completed assets are reused on retry or restart. The same checks run on subsequent launches, so a missing model can be restored.
+- Community-1 is gated: accept the model terms and supply a read token only if authentication is required. Existing complete weights need no token. Tokens are not persisted by ClipForge.
+- Large-v3 is the only model weight download exposed in Developer. Preload/unload, runtime maintenance and hardware controls remain. The default is Large-v3 when installed; Studio selects Turbo when Large-v3 is absent, so a fresh setup is immediately usable.
+- Keep `.venv`, `data`, `exports`, the Hugging Face cache, and Ollama storage. Run `setup.bat` for missing Python dependencies, not for routine launch. WinGet installation is Windows-only. Local presence checks do not guarantee GPU inference or cryptographic integrity.
+
+## Historical: v4.1.2 — Streamlined transcription and progress lifecycle
 
 - Faster-Whisper is the only transcription engine. Only Large-v3 (default, maximum quality) and Large-v3 Turbo (faster) are selectable in Studio and Developer. Download the chosen model once in Developer; then choose the model for a new project in the import card before starting download/import. Model selection is locked while a job is active.
 - Legacy saved model preferences migrate to Large-v3 (the old `turbo` alias maps to Large-v3 Turbo). Other preferences and old projects remain intact. The old cached weights are not deleted automatically. Old projects can retain their existing transcript and caption data; on-demand new transcription uses a supported model.
@@ -82,7 +90,7 @@ For an existing installation, back up the project, close the app, and copy the u
 ## Workflow
 
 1. Confirm source rights and import a video or enter an authorized source URL.
-2. In Developer, install Faster-Whisper and Qwen2.5 3B / Ollama and save resource preferences. In Studio, choose source quality and start AI analysis.
+2. Complete required-model setup on launch; optionally download Large-v3 in Developer and save resource preferences. In Studio, choose source quality and start AI analysis.
 3. Review the topic map and accept suggested clips; adjust timestamps as needed, then click Finalize accepted clips.
 4. Optionally identify speakers on accepted clips, then choose editing preset, layout, captions and resolution. Encoder preference is in Developer.
 5. Render and export the approved Shorts. Monitor progress in the bottom dock.
@@ -91,7 +99,7 @@ AI scores are model judgments, not probabilities of virality. Old Fast mode is r
 
 ## Developer control center (3.4)
 
-Open **Developer** to download Large-v3 or Large-v3 Turbo explicitly, inspect the local cache, choose CPU worker threads, a RAM budget, the transcription device and video encoder preference, and save settings. The Studio header displays the saved configuration. The RAM budget is an advisory admission check and bounds audio chunk size, not a process-wide hard limit; FFmpeg and native libraries can use additional resources. Available RAM is checked before loading. NVIDIA VRAM estimates are advisory; actual CUDA initialization determines whether the model fits. Auto can fall back to CPU; Require NVIDIA reports an error instead.
+Open **Developer** to download optional Large-v3 explicitly, inspect the local cache, choose CPU worker threads, a RAM budget, the transcription device and video encoder preference, and save settings. The Studio header displays the saved configuration. The RAM budget is an advisory admission check and bounds audio chunk size, not a process-wide hard limit; FFmpeg and native libraries can use additional resources. Available RAM is checked before loading. NVIDIA VRAM estimates are advisory; actual CUDA initialization determines whether the model fits. Auto can fall back to CPU; Require NVIDIA reports an error instead.
 
 Use **Preload / warm up** to load an installed model and execute a short synthetic inference before analyzing. Optionally enable startup preloading. Switching models releases the previous model; enabling release after jobs (default) frees resident model weights after each job. Disable that setting to keep a selected model hot across jobs. Native CUDA runtime/context allocations may persist until process exit. Model downloads are explicit child processes with cancellation and a one-hour limit; native model initialization cannot be interrupted mid-call. Model download totals may be unknown; the dock shows an indeterminate bar and Live logs show library-reported transfer output.
 
@@ -149,7 +157,7 @@ setup.bat                 Windows dependency setup
 launch.bat                Windows launcher
 publish.py                Optional authorized YouTube publishing CLI
 requirements*.txt         Core and optional dependencies
-TEST_RESULTS.txt          Recorded verification from release 4.1.2
+TEST_RESULTS.txt          Recorded verification from release 4.1.3
 CHANGELOG.md              Version history
 ```
 

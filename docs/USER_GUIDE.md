@@ -1,3 +1,7 @@
+# 4.1.3 — First-launch model setup
+
+On launch ClipForge checks Turbo, Ollama, Qwen2.5 3B and Community-1. If all are present it opens Studio automatically. Otherwise select Download missing models on the setup screen. Community-1 requires Hugging Face model access and a read token if the files are not already available and no Hugging Face credentials are configured. No token is needed for existing verified files. On failure, retry; completed downloads are checked and reused. After setup, Large-v3 is the only optional model download in Developer; the required models retain maintenance and preload controls. Existing projects and model caches remain unchanged. If the optional Large-v3 is not installed, Studio starts with Turbo. Subsequent sections describe historical releases.
+
 # 4.1.2 — Model selection and progress cleanup
 
 - In Developer, download Faster-Whisper Large-v3 (default) or Large-v3 Turbo (speed). Both use the same Faster-Whisper/CTranslate2 engine. In the Studio import card, select one before starting video download or import. Changing the model during an active job is not supported.
