@@ -1,8 +1,8 @@
-YT ClipForge 4.3.4 — verification record
+YT ClipForge 4.3.5 — verification record
 
-Final complete regression suite: 153 passed, 2 FastAPI startup-event deprecation warnings (44.78 s).
-Command: python -m pytest -q
-All 11 new tests passed, including source identity normalization, migration/index backfill, cache reuse and invalidation, resolution-cap selection, fresh transcription and AI-only workflow separation, confirmed deletion with tombstones, targeted dependency repair and browser controls. Existing regression tests also passed in the final complete run. The initial full run found one outdated browser label assertion, corrected before the final run.
-Python compilation and JavaScript syntax checks passed.
+37 targeted tests passed (17.06 s).
+Command: python -m pytest -q tests/test_startup_435.py tests/test_cache_434.py tests/test_reliability.py tests/test_reliability_433.py tests/test_first_launch.py tests/test_dashboard.py tests/test_workspace.py
+Includes three new startup tests: lightweight health endpoint, actual local Uvicorn startup with proxy bypass and hardware probes prohibited, and early detection of a stopped backend thread. Also exercises previous cache migration, first-launch, workspace and reliability tests. Four dependency deprecation warnings; no failures. Full suite not rerun for this hotfix.
+Python and JavaScript syntax checks performed before packaging.
 
-Limitations: Tests use temporary local media, mocked network/package operations and mocked AI inference where appropriate. No live YouTube download, live package installation, Windows desktop/PyWebView, actual Qwen3.5 or Apex/Turbo inference, or physical RTX CUDA/VRAM test was performed. HTTP 403 is not proven to be a module-version issue. The update does not bypass access restrictions. Cache validation checks file existence, size and modification time, not full decoding or file hashes. Deletion retains shared media, exports, legacy backups and model/ASR caches. Database schema v2 requires a backup before upgrading.
+Limitations: Native Windows/PyWebView, RTX/CUDA, actual existing user database, live model inference and live package downloads were not tested. The original startup traceback does not establish the root cause on the user's machine. No schema, model or dependency changes in this release.

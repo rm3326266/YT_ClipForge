@@ -1,4 +1,4 @@
-# 4.3.4 — Source reuse and maintenance
+# 4.3.5 — Startup readiness and source maintenance
 
 1. Back up the current app, especially `data/clipforge.sqlite3` (close the app before copying), then replace the source files in the existing installation directory. Preserve `.venv`, `data`, `exports` and model caches. The SQLite v2 migration is automatic and old versions cannot open it. Launch using `launch.bat`.
 2. Paste a previously imported authorized YouTube link (watch, short, live or youtu.be form). A valid existing cache entry is reused before yt-dlp runs. The selected quality is a cap: lower cached quality can be reused, higher cached quality will not be selected. Cache hits are recorded in logs and diagnostics. The old source file must still be at its stored path. Missing/changed files fall back to the normal import path.

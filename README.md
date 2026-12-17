@@ -4,7 +4,7 @@
 
 ClipForge analyzes long-form videos, ranks promising moments, lets you approve clips in batches, and renders captioned vertical MP4s. Built with Python, FastAPI, vanilla JavaScript, Faster-Whisper, OpenCV and FFmpeg.
 
-**Version:** 4.3.4 · Windows-first · Local desktop application
+**Version:** 4.3.5 · Windows-first · Local desktop application
 
 ## Features
 
@@ -15,6 +15,10 @@ ClipForge analyzes long-form videos, ranks promising moments, lets you approve c
 - 720p/1080p exports, individual downloads and batch ZIP export.
 - CUDA Whisper inference where available; verified NVIDIA NVENC, Intel Quick Sync and CPU encoder selection with fallback.
 - Persistent bottom progress dock, stage-specific throughput and ETA where measurable, cancellation and automatic control locking. Video players are preserved across active render polls.
+
+## 4.3.5 — Startup readiness hotfix
+
+Startup checks a lightweight `/api/health` endpoint instead of running encoder benchmarks. The launcher allows 90 seconds for startup and reports backend failures to the console. Use `launch.bat --web --startup-timeout 180` for diagnosis if a large database needs longer. No database schema or dependency changes.
 
 ## 4.3.4 — Shared source cache and project maintenance
 

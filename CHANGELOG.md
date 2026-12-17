@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.3.5 — Startup readiness hotfix
+
+- Separate readiness from hardware/model diagnostics.
+- Bypass HTTP proxies for loopback health probes.
+- Report startup exceptions and backend thread exits; allow configurable startup timeout.
+- No database schema, model or dependency changes.
+
 ## 4.3.4 — Shared source cache and project maintenance
 
 - Automatically look up authorized YouTube imports by their canonical 11-character video ID before any downloader request. The SQLite v2 migration indexes existing project sources; matching links share the same existing file. Prefer the highest cached download resolution setting at or below the selected cap. Missing or size/mtime-changed files are ignored. The cache does not validate the full encoded media or bypass remote access restrictions.

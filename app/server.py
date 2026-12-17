@@ -13,7 +13,7 @@ from app.transcriber import is_whisper_available
 from app.hardware import available_encoders
 from pydantic import BaseModel, Field
 STATIC_DIR=Path(__file__).resolve().parent/'static'
-app=FastAPI(title='YT ClipForge',version='4.3.4')
+app=FastAPI(title='YT ClipForge',version='4.3.5')
 app.mount('/static',StaticFiles(directory=str(STATIC_DIR)),name='static')
 
 @app.middleware('http')
@@ -106,6 +106,12 @@ def _turbo_present():
 def _apex_present():
     try:tr.cached_model_path('hinglish-apex');return True
     except Exception:return False
+
+@app.get('/api/health')
+async def health():
+    # Uvicorn only serves requests once application startup has completed.
+    # Keep this independent of hardware, model, filesystem and network probes.
+    return {'service':'yt-clipforge','status':'ready','version':app.version}
 
 @app.get('/api/system')
 def system_info():
@@ -354,7 +360,7 @@ def developer_cancel(): return mm.cancel()
 def developer_startup():
     ds.install_library_logs()
     load_all_jobs()
-    ds.log('System','ClipForge 4.3.4 started')
+    ds.log('System','ClipForge 4.3.5 started')
     # Preloading is deferred until the required-model check completes.
 
 
