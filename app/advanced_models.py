@@ -6,7 +6,8 @@ from app.config import DATA_DIR, BASE_DIR
 from app.process_utils import quiet_process_options
 from app.dev_settings import log
 
-OLLAMA='qwen3.5:4b'
+from app.worker_models import AI_MODELS, REQUIRED_MODELS, EDITOR_MODEL, LABELS
+OLLAMA=EDITOR_MODEL
 SPEAKER='community-1'
 REPO='pyannote/speaker-diarization-community-1'
 MODELS_DIR=DATA_DIR/'models'
@@ -53,8 +54,11 @@ def ollama_tags():
 
 def ollama_model():
     # Do not accept the previous model's marker or an environment override.
-    return OLLAMA if any(x.get('name',x.get('model'))==OLLAMA for x in ollama_tags() or []) else ''
+    return OLLAMA if set(REQUIRED_MODELS)<=installed_ollama() else ''
 
+
+def installed_ollama():
+    return {x.get('name',x.get('model')) for x in ollama_tags() or []}
 
 def ollama_exe():
     exe=shutil.which('ollama')
@@ -69,8 +73,7 @@ def inventory():
     runtime=speaker_runtime_ready()
     weights=speaker_ready_path(speaker_dir())
     partial=not weights and any(speaker_dir().rglob('*.incomplete'))
-    return [dict(model=OLLAMA,kind='ollama',installed=installed,runtime=tags is not None or bool(exe),online=tags is not None,install_supported=os.name=='nt' and bool(shutil.which('winget')),detail='Local AI discovery / semantic review · '+('service running' if tags is not None else 'service stopped or unavailable')),
-            dict(model=SPEAKER,kind='speaker',installed=bool(speaker_path()),weights_cached=weights,partial=partial,runtime=runtime,install_supported=True,detail='Speaker diarization · shared .venv · separate inference process')]
+    return [dict(model=name,kind='ollama',installed=any(x.get('name',x.get('model'))==name for x in tags or []),runtime=tags is not None or bool(exe),online=tags is not None,install_supported=os.name=='nt' and bool(shutil.which('winget')),detail=LABELS[name]) for name in AI_MODELS]+[dict(model=SPEAKER,kind='speaker',installed=bool(speaker_path()),weights_cached=weights,partial=partial,runtime=runtime,install_supported=True,detail='Speaker diarization · shared .venv · separate inference process')]
 
 def ensure_ollama(run,update,repair=False):
     exe=ollama_exe(); online=ollama_tags() is not None
@@ -165,26 +168,32 @@ def download_speaker(run,update,token='',force=False):
     if not speaker_ready_path(speaker_dir()):raise RuntimeError('Incomplete speaker model; accept the model terms on Hugging Face and retry with a read token.')
     (MODELS_DIR/'speaker-weights.ok').write_text('ok',encoding='utf-8')
 
-def pull_ollama(run,update):
-    update(stage='Downloading / refreshing Qwen3.5 4B · see live logs')
-    run([sys.executable,'-u','-m','app.download_telemetry','ollama',OLLAMA],3600,'Ollama download',cancellable=True)
-    if not any(x.get('name',x.get('model'))==OLLAMA for x in ollama_tags() or []):raise RuntimeError('Ollama model not present after download')
+def pull_ollama(run,update,model=None):
+    model=model or OLLAMA
+    if model not in AI_MODELS:raise ValueError('Unsupported local worker model')
+    update(stage=f'Downloading / refreshing {model} · see live logs')
+    run([sys.executable,'-u','-m','app.download_telemetry','ollama',model],3600,'Ollama download',cancellable=True)
+    if model not in installed_ollama():raise RuntimeError('Ollama model not present after download')
     MODELS_DIR.mkdir(parents=True,exist_ok=True); (MODELS_DIR/'ollama-model.ok').write_text('ok',encoding='utf-8')
 
-def preload_ollama():
-    result=request('/api/generate',{'model':OLLAMA,'prompt':'','stream':False,'keep_alive':-1,'think':False,'options':{'num_ctx':4096}},timeout=180)
+def preload_ollama(model=None):
+    model=model or OLLAMA
+    release_ollama()
+    body={'model':model,'prompt':'','stream':False,'keep_alive':-1,'options':{'num_ctx':4096}}
+    if 'instruct-2507' not in model:body['think']=False
+    result=request('/api/generate',body,timeout=180)
     if result.get('error') or not result.get('done'):raise RuntimeError(result.get('error','Ollama preload incomplete'))
     MODELS_DIR.mkdir(parents=True,exist_ok=True); (MODELS_DIR/'ollama-model.ok').write_text('ok',encoding='utf-8')
 
 def release_ollama(model=None,strict=False):
-    model=model or OLLAMA
-    if not model:return
-    try:request('/api/generate',{'model':model,'prompt':'','stream':False,'keep_alive':0},timeout=10)
-    except Exception as e:
-        if strict:raise RuntimeError('Ollama unload failed: '+str(e)) from e
-        log('Ollama','Unload unavailable: '+str(e),'WARNING')
+    # Only unload ClipForge's supported models; don't disturb unrelated apps.
+    names=[model] if model else [m['model'] for m in loaded_ollama()]
+    for name in names:
+        try:request('/api/generate',{'model':name,'prompt':'','stream':False,'keep_alive':0},timeout=10)
+        except Exception as e:
+            if strict:raise RuntimeError('Ollama unload failed: '+str(e)) from e
+            log('Ollama','Unload unavailable: '+str(e),'WARNING')
 
 def loaded_ollama():
-    if not ollama_model():return []
-    try:return [dict(model=m.get('name',m.get('model')),device='Ollama',compute_type='resident') for m in request('/api/ps',timeout=.6).get('models',[]) if m.get('name',m.get('model'))==ollama_model()]
+    try:return [dict(model=m.get('name',m.get('model')),device='Ollama',compute_type='resident') for m in request('/api/ps',timeout=.6).get('models',[]) if m.get('name',m.get('model')) in AI_MODELS]
     except Exception:return []

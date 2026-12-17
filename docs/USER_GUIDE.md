@@ -1,3 +1,22 @@
+# 4.4.0 — Modular workers and performance testing
+
+1. Close ClipForge. Back up your current installation and database. Replace source files while retaining `.venv`, `data`, `exports` and your Hugging Face/Ollama caches. Launch normally. If your folders are version-named, preserve the old media paths or move the complete installation carefully; saved absolute media paths may otherwise be missing.
+2. Approve each missing worker in setup. Existing model weights are preserved. Required tags: `qwen3.5:0.8b`, `qwen3:1.7b`, `qwen3:4b-instruct-2507-q4_K_M`. Optional `qwen3.5:4b` remains available. The old tag alone no longer satisfies setup. If necessary, update Ollama using its official installer.
+3. Open the NOT YOUR TYPE project that has the saved transcript. Choose **Retry AI analysis (reuse transcript)** to benchmark the new architecture from the same ASR input. Or choose **Fresh transcription + AI analysis** only when you want a new ASR run. Both preserve old projects.
+4. Open Developer and inspect the four worker assignments. Save after changing roles. Only installed supported local models can be assigned. Enable the optional advanced fallback if you specifically want Qwen3.5 4B to retry uncovered chapters; it may take longer. Models are loaded sequentially, but full GPU placement is not guaranteed.
+5. **Reuse worker cache** reuses valid unchanged stage responses. **Retry AI analysis** bypasses all AI stage caches. The cache is separate from the full ASR cache. The original timestamps are unchanged. On cancellation, completed proposals/checkpoints remain available; provisional clips are marked for review.
+6. Check the report's worker assignments, actual timings, cache status, ad ranges and story coverage. Review clips manually. Scores express editor judgment and ASR anomaly coverage, not measured accuracy or viral potential.
+7. For direct comparisons, close ClipForge and run the local CLI in the project folder (with the report copied there):
+
+```bat
+.venv\Scripts\python.exe benchmark_workers.py "clipforge_diagnostic_report.txt" --out default-workers.json
+.venv\Scripts\python.exe benchmark_workers.py "clipforge_diagnostic_report.txt" --editor qwen3.5:4b --out advanced-editor.json
+```
+
+Both runs use the same transcript, bypass worker caches by default, and write latency, calls, token and candidate statistics. `--reuse-cache` enables reuse; `--reference reviewed-ranges.json` optionally compares against manually reviewed start/end ranges (seconds). This is not an accuracy benchmark without human labels. No live model downloads or inference were performed in the development environment. The default editor model's GPU fit is not guaranteed.
+
+---
+
 # 4.3.5 — Startup readiness and source maintenance
 
 1. Back up the current app, especially `data/clipforge.sqlite3` (close the app before copying), then replace the source files in the existing installation directory. Preserve `.venv`, `data`, `exports` and model caches. The SQLite v2 migration is automatic and old versions cannot open it. Launch using `launch.bat`.

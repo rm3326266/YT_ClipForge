@@ -30,7 +30,7 @@ class Repair427Tests(unittest.TestCase):
         with patch.object(cr,'plan',return_value={'healthy':False,'files':[{'name':'model.bin'}],'remaining_bytes':800000000}),patch.object(mm,'_run_gpu_command') as run,patch.object(mm,'_TASK',{'status':'running'}):
             mm._worker('verify','hinglish-apex');self.assertIn('800.0 MB',mm.task()['stage']);run.assert_not_called()
     def test_optional_community_without_setup_install(self):
-        self.assertEqual(fl.STEPS,('hinglish-apex','ollama',am.OLLAMA));self.assertEqual(AnalyzeRequest().whisper_model,'hinglish-apex');self.assertEqual(DeveloperSettings().model,'hinglish-apex')
+        self.assertEqual(fl.STEPS,('hinglish-apex','ollama',*am.REQUIRED_MODELS));self.assertEqual(AnalyzeRequest().whisper_model,'hinglish-apex');self.assertEqual(DeveloperSettings().model,'hinglish-apex')
         with patch.object(mm,'_TASK',{'status':'running'}),patch.object(am,'speaker_runtime_ready',return_value=False),patch.object(am,'install_speaker') as install,patch.object(am,'download_speaker') as download:
             mm._worker('download',am.SPEAKER);self.assertIn('setup.bat',mm.task()['stage']);install.assert_not_called();download.assert_not_called()
     def test_qwen_checksum_and_quarantine(self):
@@ -38,7 +38,7 @@ class Repair427Tests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d,patch.dict(os.environ,{'OLLAMA_MODELS':d}):
             p=Path(d);blobs=p/'blobs';blobs.mkdir();manifest=p/'manifests/registry.ollama.ai/library/qwen3.5/4b';manifest.parent.mkdir(parents=True)
             good=hashlib.sha256(b'good').hexdigest();bad=hashlib.sha256(b'fine').hexdigest();(blobs/('sha256-'+good)).write_bytes(b'good');(blobs/('sha256-'+bad)).write_bytes(b'fail');manifest.write_text(json.dumps({'config':{'digest':'sha256:'+good,'size':4},'layers':[{'digest':'sha256:'+bad,'size':4}]}))
-            plan=cr.qwen_plan();self.assertEqual(plan['remaining_bytes'],4);cr.quarantine_qwen(plan);self.assertTrue((blobs/('sha256-'+good)).exists());self.assertFalse((blobs/('sha256-'+bad)).exists());self.assertEqual(len(list(blobs.glob('*.clipforge-damaged-*'))),1)
+            plan=cr.qwen_plan('qwen3.5:4b');self.assertEqual(plan['remaining_bytes'],4);cr.quarantine_qwen(plan);self.assertTrue((blobs/('sha256-'+good)).exists());self.assertFalse((blobs/('sha256-'+bad)).exists());self.assertEqual(len(list(blobs.glob('*.clipforge-damaged-*'))),1)
     def test_refresh_never_downloads(self):
         with patch.object(mm,'inventory') as inventory,patch.object(mm,'_download') as download,patch.object(mm,'_TASK',{'status':'running'}):
             mm._worker('refresh','hinglish-apex');inventory.assert_called_once();download.assert_not_called()

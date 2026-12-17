@@ -150,12 +150,12 @@ def _verify_or_repair(action,name,token):
         size=plan['remaining_bytes']
         return f"{len(plan['files'])} missing or damaged files; estimated repair: {size/1e6:.1f} MB" if size is not None else 'Missing or damaged files; repair size unavailable.'
     release_all()
-    if name==am.OLLAMA:
+    if name in am.AI_MODELS:
         # Quarantine only checksum-confirmed damaged local blobs after approval.
         # Retain originals for recovery; shared healthy layers are untouched.
         cr.quarantine_qwen(plan)
         am.ensure_ollama(_run_gpu_command,update)
-        am.pull_ollama(_run_gpu_command,update)
+        am.pull_ollama(_run_gpu_command,update,name)
     else:
         repo=am.REPO if name==am.SPEAKER else MODEL_REPOS[name]
         env={**os.environ,'HF_HUB_DISABLE_SYMLINKS_WARNING':'1','HF_HUB_DISABLE_XET':'1','HF_HUB_DOWNLOAD_TIMEOUT':'60'}
@@ -183,15 +183,15 @@ def _worker(action,name,token=""):
             log('Models',result);return
         if action=='refresh':
             inventory();update(status='done',stage='Local cache inventory refreshed. No downloads.',percent=100);return
-        if name==am.OLLAMA and action in ('install','repair','download','refresh','preload','unload'):
-            if action=='unload':am.release_ollama(am.OLLAMA,strict=True)
+        if name in am.AI_MODELS and action in ('install','repair','download','refresh','preload','unload'):
+            if action=='unload':am.release_ollama(name,strict=True)
             elif action in ('install','repair'):am.ensure_ollama(_run_gpu_command,update,repair=action=='repair')
             else:
                 if not (am.ollama_exe() or am.ollama_tags() is not None):raise RuntimeError('Install Ollama runtime first.')
                 am.ensure_ollama(_run_gpu_command,update)
                 if action=='preload':
-                    tr.release_models();dia.release();update(stage='Loading Qwen into Ollama memory');am.preload_ollama()
-                else:am.pull_ollama(_run_gpu_command,update)
+                    tr.release_models();dia.release();update(stage='Loading Qwen into Ollama memory');am.preload_ollama(name)
+                else:am.pull_ollama(_run_gpu_command,update,name)
         elif name==am.SPEAKER and action in ('speaker_cuda_install','speaker_cuda_repair','speaker_cuda_test'):
             dia.release(); tr.release_models(); am.release_ollama()
             if action=='speaker_cuda_test':
@@ -259,13 +259,13 @@ def _worker(action,name,token=""):
     except Exception as exc:
         if action=='preload':
             tr.release_models();dia.release()
-            if name==am.OLLAMA:am.release_ollama(am.OLLAMA)
+            if name in am.AI_MODELS:am.release_ollama(name)
         detail=str(exc).replace(token,'[credential redacted]') if token else str(exc)
         update(status='cancelled' if isinstance(exc,InterruptedError) else 'error',stage=detail,error=detail)
         log('Models',detail,'ERROR')
 
 def start(action,name,token=''):
-    allowed=('download','refresh','verify','repair','preload','unload','release','probe','repair_gpu','cuda_test') if name in MODELS else ('download','refresh','verify','repair','install','preload','unload','speaker_cuda_install','speaker_cuda_repair','speaker_cuda_test') if name==am.SPEAKER else ('download','refresh','verify','repair','install','preload','unload') if name==am.OLLAMA else ()
+    allowed=('download','refresh','verify','repair','preload','unload','release','probe','repair_gpu','cuda_test') if name in MODELS else ('download','refresh','verify','repair','install','preload','unload','speaker_cuda_install','speaker_cuda_repair','speaker_cuda_test') if name==am.SPEAKER else ('download','refresh','verify','repair','install','preload','unload') if name in am.AI_MODELS else ()
     if action not in allowed:raise ValueError('Invalid model operation')
     if token and not ((name in MODELS or name==am.SPEAKER) and action in ('download','refresh','verify','repair')):raise ValueError('Token only accepted for Hugging Face model downloads or cache repair')
     with _LOCK:

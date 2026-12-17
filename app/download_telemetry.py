@@ -43,10 +43,14 @@ def hf_estimate(repo,local_dir=None,token=None):
     return dict(total_bytes=total,remaining_bytes=remaining,files_total=len(files),files_done=sum(c for _,_,c in files),note='Upper estimate; partial cache may reduce transfer.')
 
 
-def qwen_estimate():
+def qwen_estimate(model=None):
     # Registry manifest describes payload layers, not network overhead. Local
     # server may use a different model directory; do not assume partial bytes.
-    url='https://registry.ollama.ai/v2/library/qwen3.5/manifests/4b'
+    from app.worker_models import EDITOR_MODEL, AI_MODELS
+    model=model or EDITOR_MODEL
+    if model not in AI_MODELS:raise ValueError('Unsupported model')
+    family,tag=model.split(':',1)
+    url=f'https://registry.ollama.ai/v2/library/{family}/manifests/{tag}'
     req=urllib.request.Request(url,headers={'Accept':'application/vnd.docker.distribution.manifest.v2+json'})
     with urllib.request.urlopen(req,timeout=8) as r:d=json.loads(r.read(2_000_000))
     layers=[d['config'],*d['layers']]; sizes={x['digest']:int(x['size']) for x in layers}
@@ -115,7 +119,7 @@ def ollama_transfer(model):
     op=urllib.request.build_opener(urllib.request.ProxyHandler({}))
     req=urllib.request.Request('http://127.0.0.1:11434/api/pull',data=json.dumps({'model':model,'stream':True}).encode(),headers={'Content-Type':'application/json'})
     try:
-        plan=qwen_estimate();expected=plan['total_bytes'];expected_files=plan['files_total']
+        plan=qwen_estimate(model);expected=plan['total_bytes'];expected_files=plan['files_total']
     except Exception:expected=None;expected_files=None
     layers={};transferred=0;started=time.monotonic();seen_success=False
     with op.open(req,timeout=180) as stream:

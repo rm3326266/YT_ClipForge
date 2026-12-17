@@ -4,7 +4,7 @@
 
 ClipForge analyzes long-form videos, ranks promising moments, lets you approve clips in batches, and renders captioned vertical MP4s. Built with Python, FastAPI, vanilla JavaScript, Faster-Whisper, OpenCV and FFmpeg.
 
-**Version:** 4.3.5 · Windows-first · Local desktop application
+**Version:** 4.4.0 · Windows-first · Local desktop application
 
 ## Features
 
@@ -15,6 +15,16 @@ ClipForge analyzes long-form videos, ranks promising moments, lets you approve c
 - 720p/1080p exports, individual downloads and batch ZIP export.
 - CUDA Whisper inference where available; verified NVIDIA NVENC, Intel Quick Sync and CPU encoder selection with fallback.
 - Persistent bottom progress dock, stage-specific throughput and ETA where measurable, cancellation and automatic control locking. Video players are preserved across active render polls.
+
+## 4.4.0 — Modular AI Intelligence Engine
+
+- Four task-specific text workers, three default model weights: content cleaner (`qwen3.5:0.8b`), summarizer and chapter mapper (`qwen3:1.7b`), and editor (`qwen3:4b-instruct-2507-q4_K_M`). Each role has a dedicated prompt, JSON schema and independent cached responses. Optional `qwen3.5:4b` is retained for uncovered-chapter retries or explicit worker assignments. No models are deleted.
+- First launch detects these exact local tags and requests consent for each missing model. Defaults are always required by setup; other assignments use already-installed supported tags. Approximate new model payload: 5.1–5.2 GB before layer reuse. Actual VRAM and download sizes differ. Update Ollama if it does not support a model.
+- Ads/filler are marked, never cut from source media or erased from the original transcript. The chapter mapper gets the source text and the summary. Confirmed ad exclusions cannot be crossed by editor ranges; uncertain ad bridges are flagged or checked separately. Original IDs and timestamps remain authoritative.
+- The editor returns complete contiguous narrative ranges with concise reasons, confidence and a standalone assessment. No mandatory separate LLM review for every candidate. Python validates ranges, duration and exclusions, suppresses near-duplicates and same-kind contained alternatives, and flags weak or ASR-uncertain selections. Uncovered chapters get a bounded second attempt, not a forced clip. Model assessments are not verified quality guarantees.
+- Sequentially release supported Ollama models between worker roles; keep the summary/topic weights resident across those passes when shared. Do not unload unrelated Ollama models. GPU placement remains Ollama-managed; the app reports allocation, actual generated token rate and batch metrics when available.
+- Developer → AI worker assignments changes the four roles; save preferences before starting another project. **Reuse worker cache** creates a new project on the saved transcript using valid unchanged requests (keys include model tag/digest, prompt, schema and inputs). **Retry AI analysis** recomputes AI only. **Fresh transcription + AI analysis** bypasses both caches. Completed worker results and provisional clips are checkpointed; cancelled partial clips require manual review.
+- Diagnostics include worker identities, timing, token counts, cache hits, exclusions and story coverage. Run `benchmark_workers.py` on a diagnostic TXT or transcript JSON to compare installed models with the same input, without downloading or transcribing the video. No live model benchmark has been run in the development environment.
 
 ## 4.3.5 — Startup readiness hotfix
 

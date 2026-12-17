@@ -10,7 +10,7 @@ class AdvancedModelsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d, patch.object(am,'MODELS_DIR',Path(d)),patch.dict(os.environ,{'CLIPFORGE_OLLAMA_MODEL':'','CLIPFORGE_DIARIZATION_MODEL':''}):
             self.assertEqual(am.ollama_model(),'');self.assertEqual(am.speaker_path(),'')
             (Path(d)/'ollama-model.ok').touch();self.assertEqual(am.ollama_model(),'')
-            with patch.object(am,'ollama_tags',return_value=[{'name':am.OLLAMA}]):self.assertEqual(am.ollama_model(),am.OLLAMA)
+            with patch.object(am,'ollama_tags',return_value=[{'name':m} for m in am.REQUIRED_MODELS]):self.assertEqual(am.ollama_model(),am.OLLAMA)
             p=am.speaker_dir();p.mkdir();(p/'config.yaml').write_text('config')
             for k in ('embedding','segmentation','plda'):
                 (p/k).mkdir();(p/k/'weights').write_text('weights')

@@ -120,7 +120,7 @@ def merge_ranges(ranges):
 
 
 def _finish_ai_analysis(jid,req,captions,path,model,quality,refresh=False):
-    ranges={'Identifying video type':(79,81),'Mapping topics':(81,85),'Reconciling story map':(85,88),'Discovering stories and clips':(88,92),'Recovering candidates':(92,94),'Reviewing visual context':(94,95),'Evaluating clips':(95,98),'Merging and ranking':(98,99)}
+    ranges={'Removing promotional content':(79,81),'Summarizing video':(81,83),'Identifying video type':(79,81),'Mapping topics':(83,86),'Reconciling story map':(86,88),'Discovering stories and clips':(88,94),'Recovering candidates':(94,95),'Reviewing visual context':(95,97),'Evaluating clips':(95,98),'Merging and ranking':(98,99)}
     started=time.time(); clock=time.monotonic(); last_stage=None
     def ai_progress(stage,done,total,device,metrics):
         nonlocal clock,last_stage
@@ -129,11 +129,22 @@ def _finish_ai_analysis(jid,req,captions,path,model,quality,refresh=False):
         low,high=ranges[stage]; ratio=min(1,max(0,done/total)) if total else 0
         with _JOBS_LOCK:
             job=_JOBS[jid];job.progress=max(job.progress,int(low+(high-low)*ratio));job.message=stage
-            job.analysis=dict(stage=stage,device=device,processed_seconds=done,total_seconds=total,percent=round(ratio*100,1),eta_seconds=None,speed=None,stage_elapsed=round(time.monotonic()-clock,1),started_at=started,updated_at=time.time(),unit='batches',**metrics);_save_job(job)
+            job.analysis=dict(stage=stage,device=device,processed_seconds=done,total_seconds=total,percent=round(ratio*100,1),eta_seconds=round((time.monotonic()-clock)*(total-done)/done,1) if 0<done<total else None,speed=None,stage_elapsed=round(time.monotonic()-clock,1),started_at=started,updated_at=time.time(),unit='batches',**metrics);_save_job(job)
     job=_JOBS[jid]
     visual=(lambda ranges:visual_review.review_candidates(path,model,req.visual_model.strip(),ranges,check=lambda:_check_cancel(jid),progress=ai_progress,warn=lambda msg:_warning(jid,msg))) if req.visual_model.strip() else None
     kwargs=dict(check=lambda:_check_cancel(jid),progress=ai_progress,warn=lambda msg:_warning(jid,msg),visual=visual,quality=quality)
     if refresh:kwargs['refresh']=True
+    from app.worker_models import EDITOR_MODEL
+    if model==EDITOR_MODEL:
+        prefs=developer_settings();roles=prefs.worker_roles()
+        if not set(roles.values())<=am.installed_ollama():raise ValueError('A selected worker model is missing. Install it or restore default worker assignments in Developer.')
+        def checkpoint(result):
+            _check_cancel(jid)
+            for rank,c in enumerate(result['clips'],1):
+                c.index=rank;c.preview_url=f'/api/jobs/{jid}/video#t={c.start},{c.end}';c.discovery_snapshot=snapshot_candidate(c)
+            _update_job(jid,clips=result['clips'],ai_proposals=result['proposals'],ai_profile=result['profile'],topics=result['topics'],ai_category=result['category'],ai_failed_batches=result['failed_batches'],story_coverage=result['coverage'])
+        _update_job(jid,ai_model_used=roles['editor'])
+        kwargs.update(roles=roles,advanced=prefs.advanced_fallback,checkpoint=checkpoint)
     result=ai_first.analyze(captions,job.duration,job.title,model,req.analysis_prompt,req.min_duration,req.max_duration,**kwargs)
     clips=result['clips']
     for rank,c in enumerate(clips,1):
@@ -161,13 +172,13 @@ def retry_ai_analysis(jid,req):
         path=Path(source.video_path or '')
         if not path.is_file():raise ValueError('Original media file is missing.')
         model=am.ollama_model()
-        if not model:raise ValueError('Install Qwen3.5 4B and start Ollama first.')
+        if not model:raise ValueError('Install the required ClipForge worker models and start Ollama first.')
         new_id=uuid.uuid4().hex[:12]
         job=VideoJob(pipeline='ai_first',job_id=new_id,url=source.url,video_id=source.video_id,title=source.title,channel=source.channel,duration=source.duration,thumbnail=source.thumbnail,video_path=str(path),video_stream_url=f'/api/jobs/{new_id}/video',authorized=True,status='analyzing',progress=79,message='Reusing saved transcript; retrying AI analysis',whisper_model=source.whisper_model,asr_device=source.asr_device,full_transcript_ready=True,transcript_ranges=source.transcript_ranges,transcript_quality=source.transcript_quality,ai_discovery=True,analysis_mode='full',analysis_prompt=req.analysis_prompt,visual_model=req.visual_model,ai_model_used=model,transfer={'phase':'local'},analysis_source_job=jid)
         _save_job(job);store().save_transcript(new_id,captions);_JOBS[new_id]=job;_CANCEL[new_id]=threading.Event()
     def worker():
         try:
-            release_models();dia.release();_finish_ai_analysis(new_id,req,captions,path,model,source.transcript_quality,refresh=True)
+            release_models();dia.release();_finish_ai_analysis(new_id,req,captions,path,model,source.transcript_quality,refresh=not req.reuse_worker_cache)
         except Exception as exc:
             _analysis_failure(new_id,exc)
     threading.Thread(target=worker,daemon=True).start()

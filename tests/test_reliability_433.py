@@ -82,4 +82,5 @@ def test_retry_ai_clones_transcript_and_zero_clip_report(tmp_path,monkeypatch):
 
 def test_old_model_never_satisfies_new_setup():
     with patch.object(am,'ollama_tags',return_value=[{'name':'qwen2.5:3b'}]):assert not am.ollama_model()
-    with patch.object(am,'ollama_tags',return_value=[{'name':'qwen3.5:4b'}]):assert am.ollama_model()=='qwen3.5:4b'
+    with patch.object(am,'ollama_tags',return_value=[{'name':'qwen3.5:4b'}]):assert not am.ollama_model()
+    with patch.object(am,'ollama_tags',return_value=[{'name':m} for m in am.REQUIRED_MODELS]):assert am.ollama_model()==am.OLLAMA

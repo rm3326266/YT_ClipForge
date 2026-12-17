@@ -59,28 +59,31 @@ def hf_plan(name, token=None):
     return dict(model=name,revision=info.sha,files=bad,checked=checked,remaining_bytes=None if unknown else total,healthy=not bad)
 
 
-def qwen_plan():
+def qwen_plan(model=None):
+    model=model or am.OLLAMA
+    if model not in am.AI_MODELS:raise ValueError('Unsupported model')
+    family,tag=model.split(':',1)
     root=Path(os.environ.get('OLLAMA_MODELS') or Path.home()/'.ollama'/'models')
-    manifest=root/'manifests'/'registry.ollama.ai'/'library'/'qwen3.5'/'4b'
+    manifest=root/'manifests'/'registry.ollama.ai'/'library'/family/tag
     try:
         d=json.loads(manifest.read_text(encoding='utf-8'));layers=[d['config'],*d['layers']]
     except (OSError,ValueError,KeyError,TypeError):
         # Service may run under a different account; do not claim a full integrity check.
-        if any(x.get('name',x.get('model'))==am.OLLAMA for x in am.ollama_tags() or []):
-            am.request('/api/show',{'model':am.OLLAMA},timeout=10)
-            return dict(model=am.OLLAMA,healthy=None,files=[],remaining_bytes=None,checked=0,note='Ollama reports model available; local blob store not accessible for checksum verification.')
-        return dict(model=am.OLLAMA,healthy=False,files=[{'name':'manifest','size':None}],remaining_bytes=None,checked=0)
+        if any(x.get('name',x.get('model'))==model for x in am.ollama_tags() or []):
+            am.request('/api/show',{'model':model},timeout=10)
+            return dict(model=model,healthy=None,files=[],remaining_bytes=None,checked=0,note='Ollama reports model available; local blob store not accessible for checksum verification.')
+        return dict(model=model,healthy=False,files=[{'name':'manifest','size':None}],remaining_bytes=None,checked=0)
     bad=[]
     for layer in layers:
         sha=layer['digest'];size=int(layer['size'])
         if not re.fullmatch(r'sha256:[0-9a-f]{64}',sha):raise RuntimeError('Invalid Ollama manifest digest')
         path=root/'blobs'/sha.replace(':','-')
         if not file_ok(path,size,sha[7:]):bad.append(dict(name=sha,size=size,force=path.is_file()))
-    return dict(model=am.OLLAMA,healthy=not bad,files=bad,remaining_bytes=sum(x['size'] for x in bad),checked=len(layers))
+    return dict(model=model,healthy=not bad,files=bad,remaining_bytes=sum(x['size'] for x in bad),checked=len(layers))
 
 
 def plan(name,token=None):
-    return qwen_plan() if name==am.OLLAMA else hf_plan(name,token)
+    return qwen_plan(name) if name in am.AI_MODELS else hf_plan(name,token)
 
 
 def quarantine_qwen(plan):

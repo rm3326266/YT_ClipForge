@@ -65,7 +65,7 @@ def caption_text(ass):
 
 def build_report(job, transcript, batch_ids, status, batch_error=None):
     rows=segments_for(transcript,job.duration)
-    lines=['YT ClipForge 4.3.5 — '+('ANALYSIS DIAGNOSTIC REPORT' if status.startswith('analysis-') else 'POST-RENDER DIAGNOSTIC REPORT'),
+    lines=['YT ClipForge 4.4.0 — '+('ANALYSIS DIAGNOSTIC REPORT' if status.startswith('analysis-') else 'POST-RENDER DIAGNOSTIC REPORT'),
            'Snapshot of the latest analysis or render attempt; subsequent edits are not reflected.',
            'Transcript is saved ASR output, not a new transcription of encoded audio. Times are source-relative unless specified.',
            'Do not share without reviewing transcript and personal information.', '', '1. PROJECT INFORMATION',
@@ -78,7 +78,7 @@ def build_report(job, transcript, batch_ids, status, batch_error=None):
            f'YouTube source cache hit: {bool(job.transfer.get("cache_hit"))}',
            f'Transcription model: {job.whisper_model if job.use_whisper else "Disabled"}',
            f'Transcription device: {job.asr_device or "Not recorded"}',
-           f'AI analysis model: {job.ai_model_used or "Not recorded"}',
+           f'AI analysis model (editor): {job.ai_model_used or "Not recorded"}',
            f'Full transcription marked complete: {job.full_transcript_ready}',
            'Coverage: '+ (', '.join(span(a,b) for a,b in job.transcript_ranges) or 'Not recorded'),
            f'Speaker analysis: {job.speaker.get("status","Not run")}', '', '3. COMPLETE ORIGINAL VIDEO TRANSCRIPT']
@@ -89,6 +89,11 @@ def build_report(job, transcript, batch_ids, status, batch_error=None):
         speaker=f" · {r['speaker']}" if r.get('speaker') else ''
         lines.append(f"[{span(r['start'],r['end'])}] segment {r['id']}{speaker}: {r['text']}")
     lines.extend(['','4. AI CONTENT ANALYSIS',f'Detected video type: {job.ai_category or job.content_type}',f'Failed AI batches: {job.ai_failed_batches}', 'Video profile: '+json.dumps(job.ai_profile,ensure_ascii=False),'Topics:'])
+    if job.ai_profile.get('worker_models'):
+        lines.extend(['Worker assignments: '+json.dumps(job.ai_profile['worker_models'],ensure_ascii=False), 'Worker execution metrics (actual recorded requests, cached calls marked):'])
+        for metric in job.ai_profile.get('worker_metrics',[]):lines.append('  '+json.dumps(metric,ensure_ascii=False))
+        lines.append('Excluded source ranges (segment IDs): '+json.dumps(job.ai_profile.get('excluded_ranges',[]),ensure_ascii=False))
+        lines.append('Uncertain exclusions: '+json.dumps(job.ai_profile.get('uncertain_exclusions',[]),ensure_ascii=False))
     for t in job.topics:
         lines.append(f"- [{span(t['start'],t['end'])}] {t.get('title','')} | {t.get('kind','')} | {t.get('summary','')}")
     if not job.topics: lines.append('No topics recorded.')

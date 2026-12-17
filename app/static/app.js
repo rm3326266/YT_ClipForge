@@ -181,9 +181,9 @@ function sourceControls(){
   document.getElementById("backReview").classList.toggle("hidden",!modern);
   document.querySelector(".batch-toolbar").classList.toggle("hidden",exporting);
   document.getElementById("processingHeading").textContent=job?.message||"Preparing your source";
-  document.getElementById("processingDetail").textContent=modern?"Transcribe → recover ASR → understand stories → refine → review → rank":"Preparing and analyzing video";
-  const stepNames=["Prepare source","Transcribe audio","Recover transcript","Map stories","Discover & refine","Review quality","Merge & rank"];
-  const stageIndex=job?.progress>=98?6:job?.progress>=94?5:job?.progress>=88?4:job?.progress>=79?3:job?.progress>=76?2:job?.progress>=52?1:0;
+  document.getElementById("processingDetail").textContent=modern?"Transcribe → recover ASR → clean → summarize → map → edit → rank":"Preparing and analyzing video";
+  const stepNames=["Prepare source","Transcribe audio","Recover transcript","Clean content","Summarize","Map chapters","Edit stories","Retry uncovered","Merge & rank"];
+  const stageIndex=job?.progress>=98?8:job?.progress>=94?7:job?.progress>=88?6:job?.progress>=83?5:job?.progress>=81?4:job?.progress>=79?3:job?.progress>=76?2:job?.progress>=52?1:0;
   const steps=document.getElementById("processingSteps");steps.replaceChildren();if(modern)for(const [i,name] of stepNames.entries()){const span=document.createElement("span");span.className=i===stageIndex?"current-step":i<stageIndex?"complete-step":"";span.textContent=(i<stageIndex?"✓ ":i===stageIndex?"● ":"○ ")+name;steps.append(span);}
 
   document.getElementById("finalizeClips").disabled=running||!clips.some(c=>c.status==="accepted");
@@ -216,8 +216,9 @@ function sourceControls(){
   document.getElementById("freshAnalysisBtn").disabled=!canFresh;
   document.getElementById("dependencyErrorHint").classList.toggle("hidden",running||job?.status!=="error"||!/http (?:error )?403|no module named|yt-dlp/i.test(job?.error||job?.message||""));
   document.getElementById("retryAiBtn").disabled=!canRetry;
+  document.getElementById("resumeAiBtn").disabled=!canRetry;
   document.getElementById("analysisReportBtn").disabled=!canRetry;
-  document.getElementById("analysisToolNote").textContent=job?.report_error|| (canRetry?"Both options create a new project; AI-only retry reuses the saved transcript.":"");
+  document.getElementById("analysisToolNote").textContent=job?.report_error|| (canRetry?"Each option creates a new project. Reuse worker cache skips valid unchanged stages.":"");
   const reportBtn=document.getElementById("reportBtn"), reportNote=document.getElementById("reportNote");
   reportBtn.classList.toggle("hidden",running||!job?.report_ready);
   reportBtn.disabled=running||!job?.report_ready;
@@ -397,7 +398,7 @@ function buildClipCard(job, clip) {
         ${clip.signals.map((s) => `<span class="signal-pill">${escapeHtml(s)}</span>`).join("")}
       </div>
 
-      ${clip.quality_review?`<details class="panel-sub"><summary>AI quality review · original selection</summary><div>${escapeHtml(clip.quality_review.status||"")} · ${escapeHtml(clip.quality_review.topic||"")}</div><div>${["hook","context","completeness","payoff","value","reliability"].filter(k=>Number.isFinite(clip.quality_review[k])).map(k=>`${k}: ${clip.quality_review[k]}/100`).join(" · ")}</div><div>${escapeHtml(clip.quality_review.reason||"")}</div>${clip.quality_review.visual_notes?`<div>Sampled frames: ${escapeHtml(clip.quality_review.visual_notes)}</div>`:""}</details>`:""}
+      ${clip.quality_review?`<details class="panel-sub"><summary>Editor assessment · original selection</summary><div>${escapeHtml(clip.quality_review.status||"")} · ${escapeHtml(clip.quality_review.topic||"")}</div><div>${["hook","context","completeness","payoff","value","editor_score","reliability"].filter(k=>Number.isFinite(clip.quality_review[k])).map(k=>`${k}: ${clip.quality_review[k]}/100`).join(" · ")}</div><div>${escapeHtml(clip.quality_review.reason||"")}</div>${clip.quality_review.visual_notes?`<div>Sampled frames: ${escapeHtml(clip.quality_review.visual_notes)}</div>`:""}</details>`:""}
       <div class="trim-row">
         <div class="trim-box">
           <label>Start (s)</label>
@@ -765,14 +766,16 @@ document.getElementById("freshAnalysisBtn").onclick=async()=>{
   try{const newJob=await api(`/api/jobs/${job.job_id}/fresh-analysis`,{method:"POST",body:JSON.stringify({...analysisOptions(),authorized:true,fresh_transcription:true})});state.selectedIds.clear();state.viewExported.clear();state.exportStage=null;renderJob(newJob);startPolling(newJob.job_id);}
   catch(e){showError(e.message);}finally{state.starting=false;sourceControls();}
 };
-document.getElementById("retryAiBtn").onclick=async()=>{
+async function retryWorkers(reuseCache=false){
   if(locked()||speakerBusy()||!state.currentJob?.full_transcript_ready)return;
   const job=state.currentJob;
-  if(!confirm("Create a new AI analysis project using the saved transcript? Existing edits and exports are preserved."))return;
+  if(!confirm(reuseCache?"Create a new project using the saved transcript and valid unchanged worker responses?":"Create a new AI analysis project using the saved transcript? Existing edits and exports are preserved."))return;
   state.starting=true;sourceControls();
-  try{const newJob=await api(`/api/jobs/${job.job_id}/retry-ai`,{method:"POST",body:JSON.stringify({pipeline:"ai_first",authorized:true,analysis_prompt:job.analysis_prompt||"",visual_model:job.visual_model||"",min_duration:Number(document.getElementById("minClipDuration").value)||8,max_duration:Number(document.getElementById("maxClipDuration").value)||120})});state.exportStage=null;renderJob(newJob);startPolling(newJob.job_id);}
+  try{const newJob=await api(`/api/jobs/${job.job_id}/retry-ai`,{method:"POST",body:JSON.stringify({pipeline:"ai_first",authorized:true,reuse_worker_cache:reuseCache,analysis_prompt:job.analysis_prompt||"",visual_model:job.visual_model||"",min_duration:Number(document.getElementById("minClipDuration").value)||8,max_duration:Number(document.getElementById("maxClipDuration").value)||120})});state.exportStage=null;renderJob(newJob);startPolling(newJob.job_id);}
   catch(e){put("statusMsg",e.message);}finally{state.starting=false;sourceControls();}
 };
+document.getElementById("retryAiBtn").onclick=()=>retryWorkers(false);
+document.getElementById("resumeAiBtn").onclick=()=>retryWorkers(true);
 document.getElementById("analysisReportBtn").onclick=async()=>{
   const job=state.currentJob;if(locked()||speakerBusy()||!job?.full_transcript_ready)return;
   try{const updated=await api(`/api/jobs/${job.job_id}/diagnostic-report`,{method:"POST"});renderJob(updated);if(!updated.report_ready)throw Error(updated.report_error||"Report unavailable");window.location.href=`/api/jobs/${job.job_id}/diagnostic-report`;}

@@ -16,7 +16,7 @@ class DashboardTest(unittest.TestCase):
     with sync_playwright() as pw:
       browser=pw.chromium.launch(headless=True,executable_path=shutil.which('chromium') or None,args=['--no-sandbox'])
       p=browser.new_page(viewport={'width':1380,'height':880});p.on('pageerror',lambda err:errors.append(str(err)))
-      html=(STATIC/'index.html').read_text().replace('<script src="/static/app.js?v=434"></script>','').replace('<script src="/static/developer.js?v=434"></script>','').replace('<link rel="stylesheet" href="/static/styles.css?v=434" />','')
+      html=(STATIC/'index.html').read_text().replace('<script src="/static/app.js?v=440"></script>','').replace('<script src="/static/developer.js?v=440"></script>','').replace('<link rel="stylesheet" href="/static/styles.css?v=440" />','')
       p.set_default_timeout(5000);p.set_content(html);p.add_style_tag(content=(STATIC/'styles.css').read_text())
       p.evaluate('(job)=>{window.mockJob=job;}',job)
       p.evaluate("""()=>{

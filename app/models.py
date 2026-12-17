@@ -66,6 +66,7 @@ class AnalyzeRequest(BaseModel):
     max_duration: float = Field(default=56, ge=8, le=180, allow_inf_nan=False)
     source_resolution: Literal[480,720,1080] = 720
     fresh_transcription: bool = False
+    reuse_worker_cache: bool = False
     analysis_mode: Literal['fast','full'] = 'fast'
     use_whisper: bool = True
     whisper_model: Literal['hinglish-apex','large-v3-turbo'] = 'hinglish-apex'

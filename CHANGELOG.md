@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.4.0 — Modular AI Intelligence Engine
+
+- Add separate content-cleaning, summarization, semantic-chapter and clip-editor workers; use three default local Qwen tags with the old 4B model as an opt-in fallback.
+- Schema-constrained responses, independent content-addressed caches, sequential supported-model unloads, per-worker diagnostics and role selection in Developer.
+- Keep original transcript intact; mark promotional regions, preserve uncertain classifications and check ad continuity. Validate source IDs, reject cross-chapter/cross-ad spans and retain partial candidates on cancellation.
+- Prefer complete ranges, compact editor responses and deterministic validation over a second AI review per clip. Remove same-kind contained duplicates, retry uncovered chapters, preserve low-confidence review candidates.
+- Add a worker-cache reuse action and local benchmark CLI for saved diagnostic TXT / transcript JSON. No database schema migration or new Python dependencies.
+- Real model quality, GPU placement and latency remain unverified; review local benchmark results before changing defaults.
+
 ## 4.3.5 — Startup readiness hotfix
 
 - Separate readiness from hardware/model diagnostics.

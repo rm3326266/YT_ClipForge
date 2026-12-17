@@ -7,10 +7,11 @@ from app.intelligence import DEFAULT_PROMPT, segments_for, clip_from_range
 from app.config import DATA_DIR
 
 
-def request(model,prompt,check,telemetry,*,images=None,schema=None,attempt=0):
+def request(model,prompt,check,telemetry,*,images=None,schema=None,attempt=0,context=4096,output=1200,keep_alive=None):
     """Read incremental Ollama output, retaining real token metrics when available."""
-    body={'model':model,'prompt':prompt,'format':schema or {'type':'object','properties':{'observations':{'type':'string'}},'required':['observations']},'stream':True,'options':{'temperature':0.1 if not attempt else 0,'num_ctx':4096,'num_predict':min(2400,1200+600*attempt)}}
-    if model.startswith('qwen3.5:'):body['think']=False
+    body={'model':model,'prompt':prompt,'format':schema or {'type':'object','properties':{'observations':{'type':'string'}},'required':['observations']},'stream':True,'options':{'temperature':0.1 if not attempt else 0,'num_ctx':context,'num_predict':min(2400,output+400*attempt if output!=1200 else output+600*attempt)}}
+    if model.startswith(('qwen3.5:','qwen3:')) and 'instruct-2507' not in model:body['think']=False
+    if keep_alive is not None:body['keep_alive']=keep_alive
     if images: body['images']=images
     req=urllib.request.Request('http://127.0.0.1:11434/api/generate',data=json.dumps(body).encode(),headers={'Content-Type':'application/json'})
     parts=[]; started=time.monotonic(); final=None; size=0; last=started; tokens=0
@@ -30,7 +31,7 @@ def request(model,prompt,check,telemetry,*,images=None,schema=None,attempt=0):
     if not final: raise ValueError('Incomplete model response')
     if final.get('done_reason')=='length':raise ValueError('Model output exceeded token budget')
     count=final.get('eval_count',0); ns=final.get('eval_duration',0)
-    telemetry({'tokens_per_second':round(count*1e9/ns,2) if ns and count else None,'generated_tokens':count})
+    telemetry({'tokens_per_second':round(count*1e9/ns,2) if ns and count else None,'generated_tokens':count,'prompt_tokens':final.get('prompt_eval_count'),'load_seconds':round(final.get('load_duration',0)/1e9,3)})
     result=json.loads(''.join(parts))
     if not isinstance(result,dict): raise ValueError('Expected JSON object')
     if schema and not schema_valid(result,schema):raise ValueError('Response did not satisfy schema')
@@ -78,7 +79,7 @@ def payload(rows):
     return json.dumps([{'id':s['id'],'text':s['text'],'start':s['start'],'end':s['end']} for s in rows],ensure_ascii=False)
 
 
-def analyze(captions,duration,title,model,custom_prompt,min_duration,max_duration,*,check=lambda:None,progress=lambda *a:None,warn=lambda s:None,ask=request,cache_dir=None,visual=None,quality=None,refresh=False):
+def legacy_analyze(captions,duration,title,model,custom_prompt,min_duration,max_duration,*,check=lambda:None,progress=lambda *a:None,warn=lambda s:None,ask=request,cache_dir=None,visual=None,quality=None,refresh=False):
     rows=segments_for(captions,duration)
     if not rows: return {'category':'No speech','topics':[],'clips':[],'failed_batches':0}
     cache_dir=Path(cache_dir or DATA_DIR/'ai-first-cache'); cache_dir.mkdir(parents=True,exist_ok=True)
@@ -154,3 +155,11 @@ def analyze(captions,duration,title,model,custom_prompt,min_duration,max_duratio
     result=discover_stories(rows,title,custom_prompt,min_duration,max_duration,call=call,check=check,progress=progress,warn=warn,visual=visual,quality=quality,rate=lambda:last_rate)
     result['failed_batches']=failed
     return result
+
+
+def analyze(captions,duration,title,model,custom_prompt,min_duration,max_duration,*,check=lambda:None,progress=lambda *a:None,warn=lambda s:None,ask=request,cache_dir=None,visual=None,quality=None,refresh=False,checkpoint=None,roles=None,advanced=False):
+    from app.worker_models import EDITOR_MODEL
+    if model!=EDITOR_MODEL and roles is None:
+        return legacy_analyze(captions,duration,title,model,custom_prompt,min_duration,max_duration,check=check,progress=progress,warn=warn,ask=ask,cache_dir=cache_dir,visual=visual,quality=quality,refresh=refresh)
+    from app.modular_ai import run
+    return run(captions,duration,title,custom_prompt,min_duration,max_duration,check=check,progress=progress,warn=warn,ask=ask,cache_dir=cache_dir,visual=visual,quality=quality,refresh=refresh,roles=roles,advanced=advanced,checkpoint=checkpoint,manage=ask is request)

@@ -1,8 +1,21 @@
-YT ClipForge 4.3.5 — verification record
+YT ClipForge v4.4.0 — verification
+Base: supplied v4.3.5 release ZIP.
 
-37 targeted tests passed (17.06 s).
-Command: python -m pytest -q tests/test_startup_435.py tests/test_cache_434.py tests/test_reliability.py tests/test_reliability_433.py tests/test_first_launch.py tests/test_dashboard.py tests/test_workspace.py
-Includes three new startup tests: lightweight health endpoint, actual local Uvicorn startup with proxy bypass and hardware probes prohibited, and early detection of a stopped backend thread. Also exercises previous cache migration, first-launch, workspace and reliability tests. Four dependency deprecation warnings; no failures. Full suite not rerun for this hotfix.
-Python and JavaScript syntax checks performed before packaging.
+Full regression run: 161 passed, 4 warnings (64.72 seconds).
+Focused suite during integration: 31 passed, 2 warnings.
+After final prompt/report changes: 18 focused tests passed, 2 warnings.
+Python compileall and node --check passed for updated application files.
+The uploaded diagnostic TXT parsed successfully: 192 timestamped source segments,
+587 seconds, six outstanding ASR flags. No source report is included in release.
 
-Limitations: Native Windows/PyWebView, RTX/CUDA, actual existing user database, live model inference and live package downloads were not tested. The original startup traceback does not establish the root cause on the user's machine. No schema, model or dependency changes in this release.
+Tests exercise schema validation, role assignment, cache reuse, setup migration,
+sequential unload, exclusion boundaries, provisional checkpoints, deduplication,
+short-fragment expansion and failed-range handling using controlled model responses.
+The full-suite result predates the final prompt/diagnostic/benchmark edits; the
+18-test focused rerun verifies the affected application paths. CLI TXT parsing
+was checked on the supplied report, but live Ollama inference was not run.
+
+Not validated: actual model downloading, inference quality, speed, Windows CUDA
+or GPU allocation, native Windows PyWebView and full end-to-end real-media analysis.
+No guaranteed speedup or clip count is claimed. Model weights are general-purpose
+models specialized via prompts/schemas, not independently fine-tuned models.

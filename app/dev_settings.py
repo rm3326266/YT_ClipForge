@@ -3,6 +3,8 @@ from __future__ import annotations
 import collections, ctypes, json, os, re, threading, time, subprocess, uuid
 from typing import Literal
 from pydantic import BaseModel, Field
+from app.worker_models import DEFAULT_ROLES, AI_MODELS
+WorkerModel = Literal['qwen3.5:0.8b','qwen3:1.7b','qwen3:4b-instruct-2507-q4_K_M','qwen3.5:4b']
 from app.config import DATA_DIR
 from app.process_utils import quiet_process_options
 
@@ -21,6 +23,14 @@ class DeveloperSettings(BaseModel):
     speaker_device: Literal['auto','cuda','cpu']='auto'
     speaker_timeout: int=Field(default=300,ge=60,le=1800)
     speaker_cache: bool=True
+    ad_model: WorkerModel=DEFAULT_ROLES['ads']
+    summary_model: WorkerModel=DEFAULT_ROLES['summary']
+    topic_model: WorkerModel=DEFAULT_ROLES['topics']
+    editor_model: WorkerModel=DEFAULT_ROLES['editor']
+    advanced_fallback: bool=False
+
+    def worker_roles(self):
+        return {'ads':self.ad_model,'summary':self.summary_model,'topics':self.topic_model,'editor':self.editor_model}
 
 _LOCK=threading.RLock()
 _LOG=collections.deque(maxlen=1500)

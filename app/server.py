@@ -13,7 +13,7 @@ from app.transcriber import is_whisper_available
 from app.hardware import available_encoders
 from pydantic import BaseModel, Field
 STATIC_DIR=Path(__file__).resolve().parent/'static'
-app=FastAPI(title='YT ClipForge',version='4.3.5')
+app=FastAPI(title='YT ClipForge',version='4.4.0')
 app.mount('/static',StaticFiles(directory=str(STATIC_DIR)),name='static')
 
 @app.middleware('http')
@@ -320,17 +320,19 @@ def developer_logs(after:int=0): return ds.logs(after)
 @app.put('/api/developer/settings')
 def developer_settings(req:ds.DeveloperSettings):
     with _JOBS_LOCK:
-        ensure_idle(); mm.release_all(); tr._CUDA_WORKS=None; ds.save_settings(req)
+        ensure_idle()
+        if req.worker_roles()!=ds.settings().worker_roles() and not set(req.worker_roles().values())<=am.installed_ollama():raise ValueError('Install the selected worker models before assigning them.')
+        mm.release_all(); tr._CUDA_WORKS=None; ds.save_settings(req)
     return req.model_dump()
 
 class ModelAction(BaseModel):
     action: Literal['download','refresh','repair','install','preload','unload','release','probe','repair_gpu','cuda_test','speaker_cuda_install','speaker_cuda_repair','speaker_cuda_test','verify']
-    model: Literal['large-v3-turbo','hinglish-apex','qwen3.5:4b','community-1']
+    model: Literal['large-v3-turbo','hinglish-apex','qwen3.5:0.8b','qwen3:1.7b','qwen3:4b-instruct-2507-q4_K_M','qwen3.5:4b','community-1']
     token: str = Field(default='',max_length=256,repr=False)
 
 @app.post('/api/developer/action')
 def developer_action(req:ModelAction):
-    if req.action=='download' and req.model not in ('large-v3-turbo','community-1'):
+    if req.action=='download' and req.model not in ('large-v3-turbo','community-1','qwen3.5:4b'):
         raise ValueError('Required models are managed by first-launch setup. Use Verify & repair for an installed model.')
     with _JOBS_LOCK:
         ensure_idle(); return mm.start(req.action,req.model,req.token)
@@ -360,7 +362,7 @@ def developer_cancel(): return mm.cancel()
 def developer_startup():
     ds.install_library_logs()
     load_all_jobs()
-    ds.log('System','ClipForge 4.3.5 started')
+    ds.log('System','ClipForge 4.4.0 started')
     # Preloading is deferred until the required-model check completes.
 
 

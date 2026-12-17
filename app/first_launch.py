@@ -4,7 +4,7 @@ from app.dev_settings import log, settings, MODEL_REPOS
 from app import download_telemetry as dt
 import threading, time
 
-STEPS=('hinglish-apex','ollama',am.OLLAMA)
+STEPS=('hinglish-apex','ollama',*am.REQUIRED_MODELS)
 _LOCK=threading.RLock()
 _STATE={'status':'idle','steps':{k:'pending' for k in STEPS},'error':'','plans':{},'usage':{},'last_transfer':{},'next':None}
 _TOKEN='' # only in process memory, never returned through API or saved
@@ -56,8 +56,8 @@ def _present(key,start_service=False):
             try:am.ensure_ollama(mm._run_gpu_command,mm.update)
             except Exception:return False
         return am.ollama_tags() is not None
-    if key==am.OLLAMA:
-        present=_qwen_ready()
+    if key in am.REQUIRED_MODELS:
+        present=key in am.installed_ollama()
         if present:_mark_qwen()
         return present
     return False
@@ -66,7 +66,7 @@ def _present(key,start_service=False):
 def _estimate(key,token):
     try:
         if key==STEPS[0]:return dt.hf_estimate(MODEL_REPOS[key],token=token or None)
-        if key==am.OLLAMA:return dt.qwen_estimate()
+        if key in am.REQUIRED_MODELS:return dt.qwen_estimate(key)
     except Exception:pass # metadata is optional; never display fake bytes or expose auth errors
     return {'remaining_bytes':None,'total_bytes':None,'note':'Size unavailable until provider reports it.'}
 
@@ -110,7 +110,7 @@ def _worker(install,token,approved=None):
             if current==STEPS[0]:
                 mm.update(stage='Downloading Hinglish Apex');mm._download(current,token=token)
             elif current=='ollama':am.ensure_ollama(mm._run_gpu_command,mm.update)
-            elif current==am.OLLAMA:am.pull_ollama(mm._run_gpu_command,mm.update)
+            elif current in am.REQUIRED_MODELS:am.pull_ollama(mm._run_gpu_command,mm.update,current)
             if mm._CANCEL.is_set():raise InterruptedError('Download paused; retry to reuse cached files.')
             if not _present(current):raise RuntimeError(f'{current} could not be verified. Retry setup.')
             _record(current);started=False;_set(current,'ready');mm.update(transfer={},percent=None)
